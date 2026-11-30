@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>우리 반 통계청 · 실시간 조사 & 평균 맞히기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="../../assets/fb.js"></script>
+<style>
+  .stage{max-width:1180px;margin:0 auto;padding:18px}
+  .center{text-align:center}
+  /* 입장 */
+  .roles{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:720px;margin:40px auto}
+  .role{padding:34px 20px;text-align:center;font-size:26px}
+  .role .e{font-size:60px;display:block;margin-bottom:8px}
+  .nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px;margin-top:18px}
+  .nums button{padding:18px 6px;border-radius:16px;background:var(--card);border:3px solid var(--line);font-size:18px;font-weight:700}
+  .nums button b{display:block;font-family:Jua;font-size:32px;font-weight:400}
+  .nums button.on{border-color:var(--mint)}
+  /* 공통 */
+  .qbox{padding:22px 26px;margin-bottom:16px}
+  .qbox .r{font-size:15px;font-weight:800;color:var(--coral)}
+  .qbox .q{font-size:34px;margin-top:4px;line-height:1.3}
+  .qbox .u{color:var(--muted);font-size:16px;margin-top:4px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{min-width:54px;padding:10px 12px;border-radius:12px;background:#fff;border:2px solid var(--line);font-family:Jua;font-size:26px;text-align:center}
+  .plot{display:flex;align-items:flex-end;gap:6px;overflow-x:auto;padding:12px 4px 4px;min-height:120px}
+  .plot .col{display:flex;flex-direction:column-reverse;align-items:center;gap:4px;min-width:40px}
+  .plot .dot{width:26px;height:26px;border-radius:50%;background:var(--sky)}
+  .plot .lab{font-weight:800;font-size:15px;margin-top:4px;border-top:2px solid var(--ink);width:100%;text-align:center;padding-top:4px}
+  .timer{font-family:Jua;font-size:64px;line-height:1}
+  .timer.low{color:var(--coral)}
+  .sec{padding:18px 20px;margin-bottom:16px}
+  .sec h3{margin:0 0 10px;font-size:18px}
+  /* 키패드 */
+  .pad{max-width:420px;margin:0 auto}
+  .padv{font-family:Jua;font-size:64px;text-align:center;padding:10px;border-radius:16px;background:#fff;border:3px solid var(--ink);margin-bottom:12px;min-height:96px}
+  .padv small{font-size:24px;color:var(--muted);margin-left:6px}
+  .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .keys button{padding:18px 0;font-size:30px;font-family:Jua;border-radius:14px;background:var(--card);border:2px solid var(--line)}
+  .keys button:active{background:#efe8d8}
+  .pad .btn{width:100%;margin-top:12px;font-size:22px;padding:18px}
+  .err{color:var(--coral);font-weight:700;text-align:center;margin-top:8px;min-height:22px}
+  .done{padding:30px;text-align:center}
+  .done .big{font-family:Jua;font-size:56px}
+  /* 조건 포스터 */
+  .rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+  .rule{padding:14px;background:#fff;border:2px solid var(--line);border-radius:14px}
+  .rule .e{font-size:28px} .rule b{display:block;margin:4px 0;font-size:17px} .rule p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+  /* 선생님 */
+  .tlayout{display:grid;grid-template-columns:360px 1fr;gap:18px;align-items:start}
+  @media (max-width:900px){.tlayout{grid-template-columns:1fr}}
+  .panel{padding:18px;position:sticky;top:12px}
+  .panel h3{margin:0 0 10px}
+  .panel label{display:block;font-weight:700;font-size:14px;margin:12px 0 4px}
+  .panel input[type=text],.panel input[type=number],.panel select,.panel textarea{width:100%;padding:10px 12px;border-radius:10px;border:2px solid var(--line);font-size:16px;font-family:inherit;background:#fff}
+  .row2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .presets{display:flex;flex-wrap:wrap;gap:6px}
+  .presets button{padding:6px 10px;border-radius:999px;background:#efe8d8;font-size:13px;font-weight:700}
+  .checks label{display:flex;gap:8px;align-items:flex-start;font-weight:600;margin:6px 0;font-size:14px}
+  .checks input{width:20px;height:20px;margin-top:1px;flex:none}
+  .warn{background:#fff4dc;border:2px solid var(--sun);border-radius:10px;padding:8px 10px;font-size:13px;margin-top:8px}
+  .hid label{display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 0;font-size:14px}
+  .panel .btn{width:100%;margin-top:14px}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+  .tile{padding:10px 6px;border-radius:12px;background:#f1ece0;text-align:center;font-weight:700;font-size:15px;border:2px solid transparent}
+  .tile.on{background:#e6f5f2;border-color:var(--mint)}
+  .tile.off{opacity:.45}
+  .calc{font-family:Jua;font-size:28px;line-height:1.5;word-break:keep-all}
+  .avgbig{font-family:Jua;font-size:92px;line-height:1;color:var(--coral)}
+  /* 히든 카드 */
+  .hcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+  .hcard{perspective:900px;height:220px}
+  .hin{position:relative;width:100%;height:100%;transition:transform .7s;transform-style:preserve-3d}
+  .hcard.flip .hin{transform:rotateY(180deg)}
+  .hf,.hb{position:absolute;inset:0;border-radius:18px;backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;text-align:center}
+  .hf{background:var(--ink);color:#fff;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.06) 0 10px,transparent 10px 20px)}
+  .hf .q{font-family:Jua;font-size:70px}
+  .hb{background:#fff;border:3px solid var(--sun);transform:rotateY(180deg)}
+  .hb .e{font-size:40px} .hb .t{font-family:Jua;font-size:24px} .hb .d{font-size:13px;color:var(--muted);margin:2px 0 6px}
+  .hb .w{font-weight:800;font-size:17px} .hb .p{font-family:Jua;color:var(--coral);font-size:22px}
+  .hcard.mine .hb{background:#fff7e0;border-color:var(--coral)}
+  .modal{position:fixed;inset:0;background:rgba(20,26,40,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .modal.on{display:flex}
+  .modal .box{background:var(--card);border-radius:20px;padding:22px;max-width:720px;width:100%;max-height:90vh;overflow:auto}
+  .rank{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;background:#fff;border:2px solid var(--line);margin-bottom:8px;font-size:20px}
+  .rank .no{font-family:Jua;font-size:26px;width:44px}
+  .rank .nm{flex:1;font-weight:700}
+  .rank .sc{font-family:Jua;font-size:28px}
+  .rank.top{border-color:var(--sun);background:#fff7e0}
+  .mypts{font-family:Jua;font-size:46px;color:var(--coral)}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a class="back" href="index.html">← 6단원</a>
+  <span class="sp"></span>
+  <span class="title display">🏆 우리 반 통계청</span>
+  <span class="sp"></span>
+  <span id="who" class="pill" style="color:var(--ink)"></span>
+</div>
+<div class="stage" id="app"></div>
+
+<div class="modal" id="mScore"><div class="box"><h2 class="display" style="margin-top:0">🏅 점수판</h2><div id="scoreList"></div><button class="btn" style="width:100%;margin-top:10px" onclick="closeM('mScore')">닫기</button></div></div>
+<div class="modal" id="mRoster"><div class="box">
+  <h2 class="display" style="margin-top:0">👥 우리 반 명단</h2>
+  <label style="font-weight:700">학생 수</label>
+  <input id="rCount" type="number" min="1" max="40" style="width:100%;padding:10px;border-radius:10px;border:2px solid var(--line);font-size:16px">
+  <label style="font-weight:700;display:block;margin-top:12px">이름 (한 줄에 한 명, 1번부터 차례대로 · 비워 두면 "○번"으로 보여요)</label>
+  <textarea id="rNames" rows="12" style="width:100%;padding:10px;border-radius:10px;border:2px solid var(--line);font-size:16px;font-family:inherit"></textarea>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="saveRoster()">저장</button><button class="btn ghost" style="flex:1" onclick="closeM('mRoster')">취소</button></div>
+</div></div>
+
+<script>
+/* ========== 설정 ========== */
+const R = MATH.child('s2u6/survey');      // Firebase 경로: math5/s2u6/survey
+const TEACHER_PW = '126758';
+const RULES = [
+  { e:'🔢', t:'답이 수(양)로 나와요',         p:'색깔·이름·예/아니오 질문은 안 돼요.' },
+  { e:'🏷️', t:'크기를 더할 수 있는 수예요',     p:'출석 번호·전화번호는 이름표 같은 수예요.' },
+  { e:'🙋', t:'모두가 답할 수 있어요',         p:'모르는 친구가 많으면 평균을 구할 수 없어요.' },
+  { e:'🤝', t:'친구가 말하기 불편하지 않아요', p:'몸무게·용돈 같은 개인적인 것은 묻지 않아요.' },
+  { e:'📏', t:'단위와 기준이 분명해요',         p:'"언제, 무엇을, 어떤 단위로" 셀지 정해요.' },
+];
+const PRESETS = [
+  { text:'어젯밤에 잠을 몇 시간 잤나요?', unit:'시간', min:0, max:15 },
+  { text:'이번 주에 책을 몇 권 읽었나요?', unit:'권', min:0, max:30 },
+  { text:'10초 동안 박수를 몇 번 칠 수 있나요?', unit:'번', min:0, max:100 },
+  { text:'1분 동안 줄넘기를 몇 번 했나요?', unit:'번', min:0, max:300 },
+  { text:'집에서 학교까지 걸어오는 데 몇 분 걸리나요?', unit:'분', min:0, max:60 },
+  { text:'어제 물을 몇 컵 마셨나요?', unit:'컵', min:0, max:20 },
+  { text:'이번 주에 운동한 날은 며칠인가요?', unit:'일', min:0, max:7 },
+];
+// 히든 스코어: 라운드가 끝날 때까지 학생들은 어떤 카드가 숨어 있는지 몰라요.
+const HIDDEN = {
+  closest:  { e:'🎯', t:'평균 지킴이',  d:'조사한 값이 평균에 가장 가까운 사람',     pts:5 },
+  farthest: { e:'🚀', t:'우주 탐험가',  d:'조사한 값이 평균에서 가장 먼 사람',       pts:5 },
+  crowd:    { e:'👯', t:'단짝 숫자',    d:'가장 많은 친구가 낸 값과 같은 값을 낸 사람', pts:3 },
+  unique:   { e:'🦄', t:'단 하나뿐',    d:'아무도 같은 값을 내지 않은 사람',         pts:2 },
+  nearmiss: { e:'😮', t:'아깝다!',      d:'틀렸지만 정답에 가장 가까운 답을 낸 사람', pts:3 },
+};
+const SPEED_BONUS = [3,2,1];   // 정답 10점 + 빨리 맞힌 1·2·3등 보너스
+const CORRECT_PTS = 10;
+
+/* ========== 도우미 ========== */
+const pad2 = n => String(n).padStart(2,'0');
+const K = n => 'n' + pad2(n);
+const numOf = k => parseInt(k.slice(1));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = x => (x==null || isNaN(x)) ? '-' : String(Math.round(x*100)/100);
+const nameOf = k => (S.roster && S.roster[k]) ? S.roster[k] : `${numOf(k)}번`;
+const ls = { get(k){ try{return localStorage.getItem(k);}catch(e){return null;} }, set(k,v){ try{localStorage.setItem(k,v);}catch(e){} } };
+let offset = 0; db.ref('.info/serverTimeOffset').on('value', s => offset = s.val() || 0);
+const now = () => Date.now() + offset;
+const $ = id => document.getElementById(id);
+
+/* ========== 상태 ========== */
+const S = { session:{ phase:'lobby', round:0, count:15 }, roster:{}, scores:{}, present:{}, values:{}, answers:{}, result:null };
+const me = { role:null, num:null, input:'', err:'', picking:false };
+let boundRound = null, roundRefs = [];
+let lastPanelSig = '';
+let T = loadT();
+
+function loadT(){
+  let t = null; try { t = JSON.parse(ls.get('math5-u6-T')); } catch(e){}
+  return Object.assign({ text:'', unit:'', min:0, max:100, checks:[false,false,false,false,false], time:90, mode:'d1',
+    active:{ closest:true, farthest:true, crowd:true, unique:true, nearmiss:true }, random:true }, t || {}, { checks:[false,false,false,false,false] });
+}
+function saveT(){ ls.set('math5-u6-T', JSON.stringify(T)); }
+
+/* ========== Firebase 구독 ========== */
+R.child('session').on('value', s => {
+  S.session = Object.assign({ phase:'lobby', round:0, count:15 }, s.val() || {});
+  bindRound(S.session.round);
+  render();
+});
+R.child('roster').on('value', s => { S.roster = s.val() || {}; render(); });
+R.child('scores').on('value', s => { S.scores = s.val() || {}; render(); });
+R.child('present').on('value', s => { S.present = s.val() || {}; render(); });
+
+function bindRound(r){
+  if(r === boundRound) return;
+  roundRefs.forEach(ref => ref.off());
+  roundRefs = []; boundRound = r;
+  S.values = {}; S.answers = {}; S.result = null;
+  me.input = ''; me.err = '';
+  if(!r) return;
+  const base = R.child('rounds/' + r);
+  const v = base.child('values'), a = base.child('answers'), res = base.child('result');
+  v.on('value', s => { S.values = s.val() || {}; render(); });
+  a.on('value', s => { S.answers = s.val() || {}; render(); });
+  res.on('value', s => { S.result = s.val(); render(); });
+  roundRefs = [v, a, res];
+}
+
+/* ========== 화면 ========== */
+function render(){
+  const who = $('who');
+  if(me.role === 'teacher') who.textContent = '👩‍🏫 선생님';
+  else if(me.role === 'student' && me.num) who.textContent = `${nameOf(K(me.num))}`;
+  else who.textContent = '';
+  if(!me.role) return renderEntry();
+  if(me.role === 'teacher') return renderTeacher();
+  return renderStudent();
+}
+
+function renderEntry(){
+  if(me.picking){
+    const n = S.session.count || 15;
+    let h = `<h2 class="display center" style="font-size:34px">내 번호를 눌러요</h2><div class="nums">`;
+    for(let i=1;i<=n;i++){ const k=K(i); h += `<button class="${S.present[k]?'on':''}" onclick="join(${i})"><b>${i}</b>${esc(S.roster[k]||'')}</button>`; }
+    h += `</div><div class="center" style="margin-top:20px"><button class="btn ghost" onclick="me.picking=false;render()">← 돌아가기</button></div>`;
+    $('app').innerHTML = h; return;
+  }
+  $('app').innerHTML = `<div class="roles">
+    <button class="card role display" onclick="me.picking=true;render()"><span class="e">🧒</span>학생으로 입장</button>
+    <button class="card role display" onclick="teacherLogin()"><span class="e">👩‍🏫</span>선생님으로 입장</button>
+  </div>`;
+}
+function join(n){
+  me.role = 'student'; me.num = n; ls.set('math5-u6-num', n);
+  const p = R.child('present/' + K(n)); p.set(true); p.onDisconnect().remove();
+  render();
+}
+function teacherLogin(){
+  const pw = prompt('선생님 비밀번호를 입력하세요');
+  if(pw === null) return;
+  if(pw.trim() === TEACHER_PW){ me.role = 'teacher'; lastPanelSig=''; render(); }
+  else alert('비밀번호가 달라요.');
+}
+function logout(){
+  if(me.role==='student' && me.num) R.child('present/'+K(me.num)).remove();
+  me.role=null; me.num=null; me.picking=false; ls.set('math5-u6-num',''); render();
+}
+
+function rulesHTML(){ return `<div class="rules">${RULES.map(r=>`<div class="rule"><span class="e">${r.e}</span><b>${r.t}</b><p>${r.p}</p></div>`).join('')}</div>`; }
+function qHTML(){
+  const q = S.session.q || {};
+  return `<div class="card qbox"><div class="r">${S.session.round}번째 조사</div><div class="q display">${esc(q.text)}</div><div class="u">단위: ${esc(q.unit)} · ${q.min} ~ ${q.max}</div></div>`;
+}
+function valueList(){ return Object.keys(S.values).sort().map(k => S.values[k]); }
+function chipsHTML(arr){ return `<div class="chips">${arr.map(v=>`<span class="chip">${fmt(v)}</span>`).join('')}</div>`; }
+function plotHTML(arr){
+  const c = {}; arr.forEach(v => c[v] = (c[v]||0) + 1);
+  const keys = Object.keys(c).map(Number).sort((a,b)=>a-b);
+  return `<div class="plot">${keys.map(v=>`<div class="col"><div class="lab">${fmt(v)}</div>${'<div class="dot"></div>'.repeat(c[v])}</div>`).join('')}</div>`;
+}
+function remain(){ return Math.max(0, Math.ceil(((S.session.endsAt||0) - now())/1000)); }
+function timerHTML(){ const r = remain(); return `<span class="timer ${r<=10?'low':''}" data-timer>${r}</span><span class="muted"> 초</span>`; }
+
+/* ---------- 학생 ---------- */
+function renderStudent(){
+  const ss = S.session, k = K(me.num), ph = ss.phase;
+  let h = '';
+  if(ph === 'lobby' || !ss.round){
+    h = `<div class="card done"><div class="muted">내 점수</div><div class="big">${S.scores[k]||0}점</div>
+      <p style="font-size:20px">선생님이 조사 질문을 준비하고 있어요 ⏳</p></div>
+      <div class="card sec"><h3>📋 평균을 구할 수 있는 조사 질문의 조건</h3>${rulesHTML()}</div>
+      <div class="center"><button class="btn ghost sm" onclick="logout()">번호 다시 고르기</button></div>`;
+  } else if(ph === 'collect'){
+    const mine = S.values[k];
+    h = qHTML() + `<div class="card sec"><h3>✋ 나의 답을 보내요 ${mine!=null?`<span class="pill" style="background:#e6f5f2">보낸 답: ${mine}${esc(ss.q.unit)} · 마감 전까지 바꿀 수 있어요</span>`:''}</h3>${padHTML(false, ss.q.unit, mine!=null?'답 바꾸기':'보내기')}</div>`;
+  } else if(ph === 'predict'){
+    const arr = valueList(), mine = S.answers[k];
+    h = qHTML() + `<div class="card sec" style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">⏱ 우리 반 ${arr.length}명의 평균을 구해요!</h3><div>${timerHTML()}</div></div>
+      <div class="card sec"><h3>모인 값 (${arr.length}개)</h3>${chipsHTML(arr)}${plotHTML(arr)}</div>`;
+    if(mine) h += `<div class="card done"><div class="muted">내가 낸 평균</div><div class="big">${fmt(mine.v)}</div><p>결과 발표를 기다려요!</p></div>`;
+    else if(remain() <= 0) h += `<div class="card done"><p style="font-size:22px">⏰ 시간이 끝났어요!</p></div>`;
+    else h += `<div class="card sec"><h3>🧮 평균은? <span class="muted" style="font-weight:500">${ss.mode==='int'?'(반올림하여 자연수로)':'(나누어떨어지지 않으면 소수 첫째 자리까지, 둘째 자리에서 반올림)'}</span></h3>${padHTML(ss.mode!=='int', ss.q.unit, '제출하기 (한 번만!)')}</div>`;
+  } else if(ph === 'computing'){
+    h = `<div class="card done"><div class="big">채점 중… 🧮</div></div>`;
+  } else if(ph === 'reveal'){
+    h = studentReveal(k);
+  }
+  $('app').innerHTML = h;
+}
+function padHTML(allowDot, unit, label){
+  const keys = ['1','2','3','4','5','6','7','8','9', allowDot?'.':'C', '0', '⌫'];
+  return `<div class="pad"><div class="padv">${me.input===''?'<span class="muted">?</span>':esc(me.input)}<small>${esc(unit)}</small></div>
+    <div class="keys">${keys.map(x=>`<button onclick="kp('${x}')">${x}</button>`).join('')}</div>
+    <button class="btn coral" onclick="submitPad()">${label}</button><div class="err">${esc(me.err)}</div></div>`;
+}
+function kp(x){
+  me.err = '';
+  if(x === '⌫') me.input = me.input.slice(0,-1);
+  else if(x === 'C') me.input = '';
+  else if(x === '.'){ if(!me.input.includes('.')) me.input = (me.input || '0') + '.'; }
+  else {
+    if(me.input.includes('.') && me.input.split('.')[1].length >= 1) return;
+    if(me.input.replace('.','').length >= 5) return;
+    me.input = (me.input === '0') ? x : me.input + x;
+  }
+  render();
+}
+function submitPad(){
+  const ss = S.session, k = K(me.num);
+  if(me.input === '' || me.input.endsWith('.')){ me.err = '숫자를 눌러 주세요.'; return render(); }
+  const v = parseFloat(me.input);
+  if(ss.phase === 'collect'){
+    if(v < ss.q.min || v > ss.q.max){ me.err = `${ss.q.min}부터 ${ss.q.max}까지만 낼 수 있어요.`; return render(); }
+    R.child(`rounds/${ss.round}/values/${k}`).set(v);
+    me.input = '';
+  } else if(ss.phase === 'predict'){
+    if(remain() <= 0){ me.err = '시간이 끝났어요.'; return render(); }
+    const t = now() - (ss.startedAt || now());
+    R.child(`rounds/${ss.round}/answers/${k}`).transaction(cur => cur ? undefined : { v, t });
+    me.input = '';
+  }
+  render();
+}
+function studentReveal(k){
+  const res = S.result; if(!res) return `<div class="card done"><div class="big">결과 준비 중…</div></div>`;
+  const step = S.session.step || 0, ans = S.answers[k];
+  const c = (res.correct||[]).find(x => x.num === k);
+  let earned = c ? c.pts : 0;
+  let h = `<div class="card done"><div class="muted">우리 반 평균</div><div class="big" style="color:var(--coral)">${fmt(res.target)}<small style="font-size:24px">${esc(S.session.q.unit)}</small></div>
+    <p style="font-size:20px">${ans ? `내 답: <b>${fmt(ans.v)}</b> → ${c ? `⭕ 정답! <b>+${c.pts}점</b>${c.rank<=3?` (빨리 맞히기 ${c.rank}등)`:''}` : '❌ 아쉬워요'}` : '답을 내지 않았어요'}</p></div>
+    <h2 class="display">🃏 히든 스코어</h2><div class="hcards">`;
+  (res.hidden||[]).forEach((hd, i) => {
+    const flip = step > i, H = HIDDEN[hd.key], win = (hd.winners||[]).includes(k);
+    if(flip && win) earned += hd.pts;
+    h += hiddenCard(hd, H, flip, win);
+  });
+  h += `</div>`;
+  const allOpen = step >= (res.hidden||[]).length;
+  h += `<div class="card done" style="margin-top:16px"><div class="muted">이번 라운드 내 점수 ${allOpen?'':'(카드가 더 남았어요!)'}</div><div class="mypts">+${earned}점</div>${allOpen?`<div>총점 <b>${S.scores[k]||0}점</b></div>`:''}</div>`;
+  return h;
+}
+function hiddenCard(hd, H, flip, mine){
+  const names = (hd.winners||[]).map(nameOf).join(', ') || '해당 없음';
+  return `<div class="hcard ${flip?'flip':''} ${flip&&mine?'mine':''}"><div class="hin">
+    <div class="hf"><div class="q">?</div><div>히든 카드</div></div>
+    <div class="hb"><div class="e">${H.e}</div><div class="t">${H.t}</div><div class="d">${H.d}</div>
+      <div class="w">${esc(names)}</div><div class="d">${esc(hd.detail||'')}</div>${(hd.winners||[]).length?`<div class="p">+${hd.pts}점${mine?' 🎉 나야 나!':''}</div>`:''}</div>
+  </div></div>`;
+}
+
+/* ---------- 선생님 ---------- */
+function renderTeacher(){
+  const ss = S.session, sig = ss.phase + '|' + (ss.step||0) + '|' + ss.round + '|' + (S.result ? 1 : 0);
+  if(!$('tpanel') || sig !== lastPanelSig){
+    $('app').innerHTML = `<div class="tlayout"><div class="card panel" id="tpanel"></div><div id="tboard"></div></div>`;
+    $('tpanel').innerHTML = panelHTML();
+    lastPanelSig = sig;
+    if(ss.phase === 'lobby' || !ss.round) checkWarn();
+  }
+  $('tboard').innerHTML = boardHTML();
+}
+function toolsHTML(){
+  return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:16px;border-top:2px dashed var(--line);padding-top:12px">
+    <button class="btn ghost sm" onclick="openScore()">🏅 점수판</button>
+    <button class="btn ghost sm" onclick="openRoster()">👥 명단</button>
+    <button class="btn ghost sm" onclick="resetAll()">🧹 점수 초기화</button>
+    <button class="btn ghost sm" onclick="logout()">나가기</button></div>`;
+}
+function panelHTML(){
+  const ss = S.session, ph = ss.round ? ss.phase : 'lobby';
+  if(ph === 'lobby'){
+    return `<h3 class="display" style="font-size:24px">📝 조사 질문 만들기</h3>
+      <div class="presets">${PRESETS.map((p,i)=>`<button onclick="usePreset(${i})">${esc(p.text)}</button>`).join('')}</div>
+      <label>질문</label><input type="text" id="tText" value="${esc(T.text)}" oninput="T.text=this.value;checkWarn()">
+      <div class="row2"><div><label>단위</label><input type="text" id="tUnit" value="${esc(T.unit)}" oninput="T.unit=this.value;checkWarn()"></div>
+        <div><label>최솟값</label><input type="number" id="tMin" value="${T.min}" oninput="T.min=+this.value"></div>
+        <div><label>최댓값</label><input type="number" id="tMax" value="${T.max}" oninput="T.max=+this.value"></div></div>
+      <div id="tWarn"></div>
+      <label>✅ 질문 조건 점검 (모두 체크해야 시작할 수 있어요)</label>
+      <div class="checks">${RULES.map((r,i)=>`<label><input type="checkbox" ${T.checks[i]?'checked':''} onchange="T.checks[${i}]=this.checked;checkWarn()">${r.e} ${r.t}</label>`).join('')}</div>
+      <div class="row2" style="grid-template-columns:1fr 1fr">
+        <div><label>평균 맞히기 시간</label><select onchange="T.time=+this.value">${[60,90,120,180,240].map(s=>`<option value="${s}" ${T.time==s?'selected':''}>${s}초</option>`).join('')}</select></div>
+        <div><label>정답 형식</label><select onchange="T.mode=this.value"><option value="d1" ${T.mode==='d1'?'selected':''}>소수 첫째 자리까지</option><option value="int" ${T.mode==='int'?'selected':''}>반올림하여 자연수</option></select></div></div>
+      <label>🃏 히든 스코어 (학생에게는 비밀)</label>
+      <div class="hid">${Object.entries(HIDDEN).map(([k,H])=>`<label><input type="checkbox" ${T.active[k]?'checked':''} onchange="T.active['${k}']=this.checked">${H.e} ${H.t} <span class="muted">+${H.pts}</span></label>`).join('')}
+        <label style="margin-top:8px"><input type="checkbox" ${T.random?'checked':''} onchange="T.random=this.checked"><b>켜 둔 카드 중 무작위 2장만 숨기기</b></label></div>
+      <button class="btn coral" id="tStart" onclick="startRound()">조사 시작 ▶</button>` + toolsHTML();
+  }
+  if(ph === 'collect') return `<h3 class="display" style="font-size:24px">✋ 조사 중</h3><p class="muted">학생들이 자기 답을 보내고 있어요. 다 모이면 마감해요.</p>
+      <button class="btn coral" onclick="startPredict()">조사 마감 → 평균 맞히기 시작</button>
+      <button class="btn ghost" onclick="cancelRound()">이번 조사 취소</button>` + toolsHTML();
+  if(ph === 'predict') return `<h3 class="display" style="font-size:24px">🧮 평균 맞히는 중</h3><p class="muted">시간이 끝나면 자동으로 채점해요.</p>
+      <button class="btn coral" onclick="finishPredict()">지금 마감하고 채점</button>` + toolsHTML();
+  if(ph === 'computing') return `<h3>채점 중…</h3>` + toolsHTML();
+  if(ph === 'reveal'){
+    const res = S.result, n = res ? (res.hidden||[]).length : 0, step = ss.step || 0;
+    return `<h3 class="display" style="font-size:24px">🎉 결과 발표</h3>
+      ${step < n ? `<button class="btn sun" onclick="flipNext()">🃏 히든 카드 뒤집기 (${step+1}/${n})</button>` : `<p class="muted">히든 카드를 모두 공개했어요.</p>`}
+      <button class="btn" onclick="openScore()">🏅 점수판 보기</button>
+      <button class="btn coral" onclick="nextRound()">다음 조사 ▶</button>` + toolsHTML();
+  }
+  return toolsHTML();
+}
+function boardHTML(){
+  const ss = S.session, ph = ss.round ? ss.phase : 'lobby', n = ss.count || 15;
+  if(ph === 'lobby'){
+    let tiles = ''; for(let i=1;i<=n;i++){ const k=K(i); tiles += `<div class="tile ${S.present[k]?'on':'off'}">${esc(nameOf(k))}</div>`; }
+    return `<div class="card sec"><h2 class="display" style="margin:0 0 12px;font-size:32px">📋 평균을 구할 수 있는 조사 질문의 조건</h2>${rulesHTML()}</div>
+      <div class="card sec"><h3>들어온 학생 (${Object.keys(S.present).length}/${n})</h3><div class="tiles">${tiles}</div></div>`;
+  }
+  if(ph === 'collect'){
+    let tiles = '', cnt = 0; for(let i=1;i<=n;i++){ const k=K(i), on = S.values[k]!=null; if(on) cnt++; tiles += `<div class="tile ${on?'on':''}">${on?'✅ ':''}${esc(nameOf(k))}</div>`; }
+    return qHTML() + `<div class="card sec"><h3 style="font-size:24px">답을 보낸 학생 ${cnt} / ${n}</h3><div class="tiles">${tiles}</div></div>`;
+  }
+  if(ph === 'predict' || ph === 'computing'){
+    const arr = valueList(), ac = Object.keys(S.answers).length;
+    return qHTML() + `<div class="card sec" style="display:flex;justify-content:space-between;align-items:center"><div><h3 style="font-size:26px;margin:0">이 값들의 평균은?</h3><div class="muted">${ss.mode==='int'?'반올림하여 자연수로':'소수 첫째 자리까지'} · 평균을 낸 학생 ${ac}명</div></div><div>${timerHTML()}</div></div>
+      <div class="card sec"><h3>모인 값 ${arr.length}개</h3>${chipsHTML(arr)}${plotHTML(arr)}</div>`;
+  }
+  if(ph === 'reveal'){
+    const res = S.result; if(!res) return '';
+    const arr = valueList(), step = ss.step || 0;
+    const exact = Math.abs(res.avg*100 - Math.round(res.avg*100)) < 1e-9;
+    let h = qHTML() + `<div class="card sec"><h3>평균 구하기</h3>
+      <div class="calc">(${arr.map(fmt).join(' + ')}) ÷ ${res.n}<br>= ${fmt(res.sum)} ÷ ${res.n} = ${exact ? fmt(res.avg) : (res.avg.toFixed(3).replace(/0+$/,'') + '…')}</div>
+      <div style="display:flex;align-items:baseline;gap:12px;margin-top:8px"><span class="muted" style="font-size:20px">정답</span><span class="avgbig">${fmt(res.target)}</span><span style="font-size:26px">${esc(ss.q.unit)}</span></div></div>
+      <div class="card sec"><h3>⭕ 맞힌 사람 ${(res.correct||[]).length}명 / 낸 사람 ${res.answered}명</h3>${(res.correct||[]).length ? (res.correct||[]).map(c=>`<span class="pill" style="font-size:18px;margin:3px;background:${c.rank<=3?'#fff0c2':'#e6f5f2'}">${c.rank<=3?['🥇','🥈','🥉'][c.rank-1]:''} ${esc(nameOf(c.num))} +${c.pts}</span>`).join('') : '<span class="muted">아무도 못 맞혔어요!</span>'}</div>
+      <h2 class="display">🃏 히든 스코어</h2><div class="hcards">`;
+    (res.hidden||[]).forEach((hd,i) => h += hiddenCard(hd, HIDDEN[hd.key], step > i, false));
+    return h + `</div>`;
+  }
+  return '';
+}
+function usePreset(i){ Object.assign(T, PRESETS[i]); lastPanelSig=''; render(); }
+function checkWarn(){
+  const t = (T.text||'').trim(), w = [];
+  if(t){
+    if(/좋아하는|무엇|무슨|어떤|누구/.test(t)) w.push('🔢 답이 수가 아니라 낱말(이름·색깔 등)로 나올 수 있어요.');
+    if(!/몇|얼마/.test(t)) w.push('🔢 "몇 ~"으로 묻지 않으면 예/아니오로 답하는 질문이 될 수 있어요.');
+    if(/번호|전화|생일|몇 월|몇 년생/.test(t)) w.push('🏷️ 번호·날짜는 이름표 같은 수일 수 있어요.');
+    if(/몸무게|용돈|성적|점수|체중/.test(t)) w.push('🤝 친구가 말하기 불편한 질문일 수 있어요.');
+    if(/많이|조금|얼마나 좋|자주/.test(t)) w.push('📏 "많이·자주"는 기준이 애매해요. 단위를 정해요.');
+    if(!(T.unit||'').trim()) w.push('📏 단위를 적어 주세요.');
+  }
+  const el = $('tWarn'); if(el) el.innerHTML = w.length ? `<div class="warn">${w.join('<br>')}</div>` : '';
+  const b = $('tStart'); if(b) b.disabled = !(t && T.checks.every(Boolean));
+}
+function startRound(){
+  if(!(T.text||'').trim() || !T.checks.every(Boolean)) return;
+  if(!(T.max > T.min)) return alert('최댓값이 최솟값보다 커야 해요.');
+  saveT();
+  let keys = Object.keys(HIDDEN).filter(k => T.active[k]);
+  keys.sort(() => Math.random() - .5);
+  if(T.random) keys = keys.slice(0, 2);
+  const round = (S.session.round || 0) + 1;
+  R.child('session').update({ phase:'collect', round, step:0, q:{ text:T.text.trim(), unit:(T.unit||'').trim(), min:T.min, max:T.max },
+    time:T.time, mode:T.mode, hidden:keys, endsAt:null, startedAt:null });
+  T.checks = [false,false,false,false,false];
+}
+function startPredict(){
+  if(Object.keys(S.values).length < 2) return alert('답이 2개 이상 모여야 평균을 구할 수 있어요.');
+  const t = now();
+  R.child('session').update({ phase:'predict', startedAt:t, endsAt: t + (S.session.time||90)*1000 });
+}
+function cancelRound(){
+  if(!confirm('이번 조사를 취소할까요? 모은 답은 점수에 들어가지 않아요.')) return;
+  R.child('session').update({ phase:'lobby' });
+}
+let finishing = false;
+function finishPredict(){
+  if(finishing) return; finishing = true;
+  R.child('session/phase').transaction(p => p === 'predict' ? 'computing' : undefined, (err, ok) => {
+    if(err || !ok){ finishing = false; return; }
+    // 마지막 답까지 확실히 읽고 채점
+    R.child(`rounds/${S.session.round}`).once('value', snap => {
+      const d = snap.val() || {};
+      S.values = d.values || {}; S.answers = d.answers || {};
+      const res = computeResult();
+      const up = {};
+      Object.entries(res.pts).forEach(([k,p]) => up[`scores/${k}`] = (S.scores[k]||0) + p);
+      up[`rounds/${S.session.round}/result`] = res;
+      up['session/phase'] = 'reveal'; up['session/step'] = 0;
+      R.update(up).finally(() => finishing = false);
+    });
+  });
+}
+function computeResult(){
+  const vals = S.values, nums = Object.keys(vals).sort();
+  const n = nums.length, sum = nums.reduce((a,k) => a + vals[k], 0), avg = sum / n;
+  const target = S.session.mode === 'int' ? Math.round(avg) : Math.round(avg*10)/10;
+  const ans = S.answers, EPS = 1e-9;
+  const pts = {}; const add = (k,p) => pts[k] = (pts[k]||0) + p;
+  const correct = Object.keys(ans).filter(k => Math.abs(ans[k].v - target) < EPS).sort((a,b) => ans[a].t - ans[b].t)
+    .map((k,i) => { const p = CORRECT_PTS + (SPEED_BONUS[i]||0); add(k,p); return { num:k, pts:p, rank:i+1 }; });
+  const freq = {}; nums.forEach(k => freq[vals[k]] = (freq[vals[k]]||0) + 1);
+  const hidden = (S.session.hidden || []).map(key => {
+    const H = HIDDEN[key]; let winners = [], detail = '';
+    if(key === 'closest' || key === 'farthest'){
+      const d = nums.map(k => Math.abs(vals[k] - avg));
+      const m = key === 'closest' ? Math.min(...d) : Math.max(...d);
+      if(key === 'farthest' && m < EPS) detail = '모두 평균과 같아서 해당 없음';
+      else { winners = nums.filter((k,i) => Math.abs(d[i]-m) < EPS); detail = `값 ${[...new Set(winners.map(k => vals[k]))].map(fmt).join(', ')} · 평균과 ${fmt(m)} 차이`; }
+    } else if(key === 'crowd'){
+      const mx = Math.max(...Object.values(freq));
+      if(mx < 2) detail = '같은 값을 낸 친구가 없어서 해당 없음';
+      else { const top = Object.keys(freq).filter(v => freq[v] === mx).map(Number); winners = nums.filter(k => top.includes(vals[k])); detail = `값 ${top.map(fmt).join(', ')} · ${mx}명이 같은 값`; }
+    } else if(key === 'unique'){
+      const u = nums.filter(k => freq[vals[k]] === 1);
+      if(u.length === 0) detail = '모두 누군가와 같은 값이라 해당 없음';
+      else if(u.length === n) detail = '모두 다른 값이라 해당 없음';
+      else { winners = u; detail = `값 ${u.map(k=>fmt(vals[k])).join(', ')}`; }
+    } else if(key === 'nearmiss'){
+      const wrong = Object.keys(ans).filter(k => Math.abs(ans[k].v - target) >= EPS);
+      if(!wrong.length) detail = '틀린 사람이 없어서 해당 없음';
+      else { const d = wrong.map(k => Math.abs(ans[k].v - target)), m = Math.min(...d); winners = wrong.filter((k,i) => Math.abs(d[i]-m) < EPS); detail = `답 ${fmt(ans[winners[0]].v)} · 정답과 ${fmt(m)} 차이`; }
+    }
+    winners.forEach(k => add(k, H.pts));
+    return { key, winners, detail, pts:H.pts };
+  });
+  return { n, sum, avg, target, answered:Object.keys(ans).length, correct, hidden, pts };
+}
+function flipNext(){ R.child('session/step').set((S.session.step||0) + 1); }
+function nextRound(){ R.child('session').update({ phase:'lobby' }); }
+function resetAll(){
+  if(!confirm('모든 점수와 조사 기록을 지울까요? 되돌릴 수 없어요.')) return;
+  R.update({ scores:null, rounds:null, session:{ phase:'lobby', round:0, count:S.session.count||15 } });
+}
+function openScore(){
+  const n = S.session.count || 15, list = [];
+  for(let i=1;i<=n;i++){ const k=K(i); list.push({ k, s:S.scores[k]||0 }); }
+  list.sort((a,b) => b.s - a.s || numOf(a.k) - numOf(b.k));
+  let rank = 0, prev = null;
+  $('scoreList').innerHTML = list.map((x,i) => { if(x.s !== prev){ rank = i+1; prev = x.s; }
+    return `<div class="rank ${rank<=3&&x.s>0?'top':''}"><span class="no">${rank}</span><span class="nm">${esc(nameOf(x.k))}</span><span class="sc">${x.s}점</span></div>`; }).join('');
+  $('mScore').classList.add('on');
+}
+function openRoster(){
+  const n = S.session.count || 15; $('rCount').value = n;
+  const names = []; for(let i=1;i<=Math.max(n,15);i++) names.push(S.roster[K(i)] || '');
+  while(names.length && !names[names.length-1]) names.pop();
+  $('rNames').value = names.join('\n');
+  $('mRoster').classList.add('on');
+}
+function saveRoster(){
+  const n = Math.max(1, Math.min(40, parseInt($('rCount').value) || 15));
+  const lines = $('rNames').value.split('\n').map(s => s.trim()), roster = {};
+  lines.forEach((nm,i) => { if(nm && i < n) roster[K(i+1)] = nm; });
+  R.update({ roster, 'session/count': n }); closeM('mRoster');
+}
+function closeM(id){ $(id).classList.remove('on'); }
+
+/* ========== 타이머 ========== */
+setInterval(() => {
+  const ss = S.session;
+  if(ss.phase !== 'predict') return;
+  const r = remain();
+  document.querySelectorAll('[data-timer]').forEach(el => { el.textContent = r; el.classList.toggle('low', r <= 10); });
+  if(r <= 0){
+    if(me.role === 'teacher') finishPredict();
+    else if(me.role === 'student' && !S.answers[K(me.num)] && document.querySelector('.pad')) render();
+  }
+}, 250);
+
+/* ========== 시작 ========== */
+(function(){
+  const saved = parseInt(ls.get('math5-u6-num'));
+  if(saved){ join(saved); } else render();
+})();
+</script>
+</body>
+</html>

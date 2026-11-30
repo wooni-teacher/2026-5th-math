@@ -1,0 +1,31 @@
+:root{
+  --ink:#1f2a44; --paper:#f7f3ea; --card:#fffdf8; --line:#e3dccb;
+  --coral:#e8664a; --mint:#2a9d8f; --sun:#f2b134; --sky:#4a7fd6; --plum:#8a5cc7;
+  --muted:#7a7f8c; --radius:18px;
+  --shadow:0 2px 0 rgba(31,42,68,.08),0 8px 24px rgba(31,42,68,.08);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{
+  font-family:Pretendard,-apple-system,"Malgun Gothic",sans-serif;color:var(--ink);
+  background:var(--paper);
+  background-image:linear-gradient(rgba(31,42,68,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(31,42,68,.045) 1px,transparent 1px);
+  background-size:28px 28px;min-height:100vh;
+}
+.display{font-family:Jua,Pretendard,sans-serif;font-weight:400;letter-spacing:-.01em}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer;border:none;color:inherit}
+button:disabled{opacity:.4;cursor:not-allowed}
+.wrap{max-width:1100px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:14px 22px;border-radius:14px;font-size:18px;font-weight:700;background:var(--ink);color:#fff;transition:transform .08s}
+.btn:active{transform:scale(.97)}
+.btn.coral{background:var(--coral)} .btn.mint{background:var(--mint)} .btn.sun{background:var(--sun);color:var(--ink)}
+.btn.ghost{background:transparent;border:2px solid var(--line);color:var(--ink)}
+.btn.sm{padding:8px 14px;font-size:15px;border-radius:10px}
+.pill{display:inline-block;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:700;background:#efe8d8}
+.topbar{display:flex;align-items:center;gap:12px;padding:14px 20px;background:var(--ink);color:#fff}
+.topbar .title{font-size:22px}
+.topbar .sp{flex:1}
+.topbar a.back{opacity:.8;font-size:15px}
+.muted{color:var(--muted)}

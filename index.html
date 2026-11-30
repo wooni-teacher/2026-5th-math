@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>반월 5학년 수학 허브</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .hero{padding:44px 20px 24px;text-align:center}
+  .hero .eyebrow{font-weight:700;color:var(--coral);letter-spacing:.1em;font-size:14px}
+  .hero h1{font-size:52px;margin:8px 0 6px}
+  .hero p{margin:0;color:var(--muted);font-size:17px}
+  .tabs{display:flex;justify-content:center;gap:10px;margin:18px 0 26px}
+  .tab{padding:12px 30px;border-radius:999px;font-size:20px;background:var(--card);border:2px solid var(--line)}
+  .tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:18px}
+  .unit{padding:22px;position:relative;min-height:170px;display:flex;flex-direction:column;gap:8px}
+  .unit .no{font-size:15px;font-weight:800;color:var(--muted)}
+  .unit h3{margin:0;font-size:28px}
+  .unit .desc{color:var(--muted);font-size:15px;flex:1}
+  .unit.ready{cursor:pointer;border-color:var(--ink)}
+  .unit.ready:hover{transform:translateY(-2px)}
+  .unit.ready .badge{background:var(--mint);color:#fff}
+  .unit.soon{opacity:.55}
+  .badge{align-self:flex-start;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:800;background:#efe8d8}
+  .deco{position:absolute;right:18px;top:16px;font-size:34px}
+  footer{text-align:center;color:var(--muted);font-size:13px;padding:40px 0 30px}
+</style>
+</head>
+<body>
+  <div class="hero">
+    <div class="eyebrow">BANWOL · GRADE 5 · MATH</div>
+    <h1 class="display">5학년 수학 허브</h1>
+    <p>단원을 골라 우리 반 수학 활동을 시작해요</p>
+  </div>
+  <div class="wrap">
+    <div class="tabs">
+      <button class="tab display" data-s="1">1학기</button>
+      <button class="tab display" data-s="2">2학기</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+  <footer>반월초등학교 5학년 · 수학 허브</footer>
+<script>
+// 단원 목록: 준비된 단원에 href를 넣으면 카드가 열립니다.
+const UNITS = {
+  1: [1,2,3,4,5,6].map(n => ({ n })),
+  2: [
+    { n:1 },{ n:2 },{ n:3 },{ n:4 },{ n:5 },
+    { n:6, title:'평균과 가능성', desc:'우리 반을 조사하고 평균을 맞혀 봐요', href:'s2/u6/index.html', deco:'📊' }
+  ]
+};
+let sem = 2;
+try { sem = parseInt(localStorage.getItem('math5-sem')) || 2; } catch(e){}
+function render(){
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', +t.dataset.s === sem));
+  document.getElementById('grid').innerHTML = UNITS[sem].map(u => u.href ? `
+    <a class="card unit ready" href="${u.href}">
+      <span class="deco">${u.deco||''}</span>
+      <span class="no">${sem}학기 ${u.n}단원</span>
+      <h3 class="display">${u.title}</h3>
+      <span class="desc">${u.desc||''}</span>
+      <span class="badge">열기 →</span>
+    </a>` : `
+    <div class="card unit soon">
+      <span class="no">${sem}학기 ${u.n}단원</span>
+      <h3 class="display">${u.title||'준비 중'}</h3>
+      <span class="desc"></span>
+      <span class="badge">준비 중</span>
+    </div>`).join('');
+}
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  sem = +t.dataset.s; try { localStorage.setItem('math5-sem', sem); } catch(e){}
+  render();
+});
+render();
+</script>
+</body>
+</html>
