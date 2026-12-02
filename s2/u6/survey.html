@@ -257,7 +257,8 @@ function plotHTML(arr){
   return `<div class="plot">${keys.map(v=>`<div class="col"><div class="lab">${fmt(v)}</div>${'<div class="dot"></div>'.repeat(c[v])}</div>`).join('')}</div>`;
 }
 function remain(){ return Math.max(0, Math.ceil(((S.session.endsAt||0) - now())/1000)); }
-function timerHTML(){ const r = remain(); return `<span class="timer ${r<=10?'low':''}" data-timer>${r}</span><span class="muted"> 초</span>`; }
+const clock = r => r >= 60 ? `${Math.floor(r/60)}:${String(r%60).padStart(2,'0')}` : `${r}초`;
+function timerHTML(){ const r = remain(); return `<span class="timer ${r<=10?'low':''}" data-timer>${clock(r)}</span>`; }
 
 /* ---------- 학생 ---------- */
 function renderStudent(){
@@ -386,7 +387,7 @@ function panelHTML(){
       <label>✅ 질문 조건 점검 (모두 체크해야 시작할 수 있어요)</label>
       <div class="checks">${RULES.map((r,i)=>`<label><input type="checkbox" ${T.checks[i]?'checked':''} onchange="T.checks[${i}]=this.checked;checkWarn()">${r.e} ${r.t}</label>`).join('')}</div>
       <div class="row2" style="grid-template-columns:1fr 1fr">
-        <div><label>평균 맞히기 시간</label><select onchange="T.time=+this.value">${[60,90,120,180,240].map(s=>`<option value="${s}" ${T.time==s?'selected':''}>${s}초</option>`).join('')}</select></div>
+        <div><label>평균 맞히기 시간</label><select onchange="T.time=+this.value">${[60,90,120,180,240,300,420,600,900].map(s=>`<option value="${s}" ${T.time==s?'selected':''}>${timeLabel(s)}</option>`).join('')}</select></div>
         <div><label>정답 형식</label><select onchange="T.mode=this.value"><option value="d1" ${T.mode==='d1'?'selected':''}>소수 첫째 자리까지</option><option value="int" ${T.mode==='int'?'selected':''}>반올림하여 자연수</option></select></div></div>
       <label>🃏 히든 스코어 (학생에게는 비밀)</label>
       <div class="hid">${Object.entries(HIDDEN).map(([k,H])=>`<label><input type="checkbox" ${T.active[k]?'checked':''} onchange="T.active['${k}']=this.checked">${H.e} ${H.t} <span class="muted">+${H.pts}</span></label>`).join('')}
@@ -397,6 +398,8 @@ function panelHTML(){
       <button class="btn coral" onclick="startPredict()">조사 마감 → 평균 맞히기 시작</button>
       <button class="btn ghost" onclick="cancelRound()">이번 조사 취소</button>` + toolsHTML();
   if(ph === 'predict') return `<h3 class="display" style="font-size:24px">🧮 평균 맞히는 중</h3><p class="muted">시간이 끝나면 자동으로 채점해요.</p>
+      <label>⏱ 시간 늘리기</label>
+      <div style="display:flex;gap:6px">${[30,60,120].map(x=>`<button class="btn ghost sm" style="flex:1" onclick="addTime(${x})">+${timeLabel(x)}</button>`).join('')}</div>
       <button class="btn coral" onclick="finishPredict()">지금 마감하고 채점</button>` + toolsHTML();
   if(ph === 'computing') return `<h3>채점 중…</h3>` + toolsHTML();
   if(ph === 'reveal'){
@@ -465,6 +468,15 @@ function startRound(){
   R.child('session').update({ phase:'collect', round, step:0, q:{ text:T.text.trim(), unit:(T.unit||'').trim(), min:T.min, max:T.max },
     time:T.time, mode:T.mode, hidden:keys, endsAt:null, startedAt:null });
   T.checks = [false,false,false,false,false];
+}
+function timeLabel(s){ return s < 60 ? `${s}초` : (s % 60 ? `${Math.floor(s/60)}분 ${s%60}초` : `${s/60}분`); }
+function addTime(sec){
+  // 이미 시간이 끝났어도 채점 전이면 남은 시간을 다시 늘려 줘요.
+  R.child('session').transaction(ss => {
+    if(!ss || ss.phase !== 'predict') return;
+    ss.endsAt = Math.max(ss.endsAt || 0, now()) + sec * 1000;
+    return ss;
+  });
 }
 function startPredict(){
   if(Object.keys(real(S.values)).length < 2) return alert('답이 2개 이상 모여야 평균을 구할 수 있어요.');
@@ -563,7 +575,7 @@ setInterval(() => {
   const ss = S.session;
   if(ss.phase !== 'predict') return;
   const r = remain();
-  document.querySelectorAll('[data-timer]').forEach(el => { el.textContent = r; el.classList.toggle('low', r <= 10); });
+  document.querySelectorAll('[data-timer]').forEach(el => { el.textContent = clock(r); el.classList.toggle('low', r <= 10); });
   if(r <= 0){
     if(me.role === 'teacher') finishPredict();
     else if(me.role === 'student' && !S.answers[K(me.num)] && document.querySelector('.pad')) render();
