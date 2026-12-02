@@ -152,7 +152,11 @@ const K = n => 'n' + pad2(n);
 const numOf = k => parseInt(k.slice(1));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = x => (x==null || isNaN(x)) ? '-' : String(Math.round(x*100)/100);
-const nameOf = k => (S.roster && S.roster[k]) ? S.roster[k] : `${numOf(k)}번`;
+// 테스트 계정(0번): 학생 화면을 함께 보기 위한 계정. 우리 반 통계·점수·히든 스코어에는 들어가지 않아요.
+const TEST_KEY = 'n00';
+const isTest = k => k === TEST_KEY;
+const real = obj => { const o = {}; Object.keys(obj || {}).forEach(k => { if(!isTest(k)) o[k] = obj[k]; }); return o; };
+const nameOf = k => isTest(k) ? '🧪 테스트' : (S.roster && S.roster[k]) ? S.roster[k] : `${numOf(k)}번`;
 const ls = { get(k){ try{return localStorage.getItem(k);}catch(e){return null;} }, set(k,v){ try{localStorage.setItem(k,v);}catch(e){} } };
 let offset = 0; db.ref('.info/serverTimeOffset').on('value', s => offset = s.val() || 0);
 const now = () => Date.now() + offset;
@@ -213,7 +217,10 @@ function renderEntry(){
     const n = S.session.count || 15;
     let h = `<h2 class="display center" style="font-size:34px">내 번호를 눌러요</h2><div class="nums">`;
     for(let i=1;i<=n;i++){ const k=K(i); h += `<button class="${S.present[k]?'on':''}" onclick="join(${i})"><b>${i}</b>${esc(S.roster[k]||'')}</button>`; }
-    h += `</div><div class="center" style="margin-top:20px"><button class="btn ghost" onclick="me.picking=false;render()">← 돌아가기</button></div>`;
+    h += `</div><div class="center" style="margin-top:20px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button class="btn ghost" onclick="me.picking=false;render()">← 돌아가기</button>
+      <button class="btn sun" onclick="join(0)">🧪 테스트 계정으로 보기</button></div>
+      <p class="center muted" style="font-size:14px">테스트 계정은 학생 화면을 함께 보기 위한 계정이에요. 낸 값과 점수는 우리 반 결과에 들어가지 않아요.</p>`;
     $('app').innerHTML = h; return;
   }
   $('app').innerHTML = `<div class="roles">
@@ -222,7 +229,7 @@ function renderEntry(){
   </div>`;
 }
 function join(n){
-  me.role = 'student'; me.num = n; ls.set('math5-u6-num', n);
+  me.role = 'student'; me.num = n; ls.set('math5-u6-num', n || '');
   const p = R.child('present/' + K(n)); p.set(true); p.onDisconnect().remove();
   render();
 }
@@ -242,7 +249,7 @@ function qHTML(){
   const q = S.session.q || {};
   return `<div class="card qbox"><div class="r">${S.session.round}번째 조사</div><div class="q display">${esc(q.text)}</div><div class="u">단위: ${esc(q.unit)} · ${q.min} ~ ${q.max}</div></div>`;
 }
-function valueList(){ return Object.keys(S.values).sort().map(k => S.values[k]); }
+function valueList(){ const v = real(S.values); return Object.keys(v).sort().map(k => v[k]); }
 function chipsHTML(arr){ return `<div class="chips">${arr.map(v=>`<span class="chip">${fmt(v)}</span>`).join('')}</div>`; }
 function plotHTML(arr){
   const c = {}; arr.forEach(v => c[v] = (c[v]||0) + 1);
@@ -315,6 +322,7 @@ function submitPad(){
 function studentReveal(k){
   const res = S.result; if(!res) return `<div class="card done"><div class="big">결과 준비 중…</div></div>`;
   const step = S.session.step || 0, ans = S.answers[k];
+  if(isTest(k)) return testReveal(k, res, step, ans);
   const c = (res.correct||[]).find(x => x.num === k);
   let earned = c ? c.pts : 0;
   let h = `<div class="card done"><div class="muted">우리 반 평균</div><div class="big" style="color:var(--coral)">${fmt(res.target)}<small style="font-size:24px">${esc(S.session.q.unit)}</small></div>
@@ -329,6 +337,14 @@ function studentReveal(k){
   const allOpen = step >= (res.hidden||[]).length;
   h += `<div class="card done" style="margin-top:16px"><div class="muted">이번 라운드 내 점수 ${allOpen?'':'(카드가 더 남았어요!)'}</div><div class="mypts">+${earned}점</div>${allOpen?`<div>총점 <b>${S.scores[k]||0}점</b></div>`:''}</div>`;
   return h;
+}
+function testReveal(k, res, step, ans){
+  const ok = ans && Math.abs(ans.v - res.target) < 1e-9;
+  let h = `<div class="card done"><div class="pill" style="background:#fff0c2">🧪 테스트 계정 · 점수는 기록되지 않아요</div><div class="muted" style="margin-top:8px">우리 반 평균</div><div class="big" style="color:var(--coral)">${fmt(res.target)}<small style="font-size:24px">${esc(S.session.q.unit)}</small></div>
+    <p style="font-size:20px">${ans ? `내 답: <b>${fmt(ans.v)}</b> → ${ok ? '⭕ 정답!' : '❌ 아쉬워요'}` : '답을 내지 않았어요'}</p></div>
+    <h2 class="display">🃏 히든 스코어</h2><div class="hcards">`;
+  (res.hidden||[]).forEach((hd, i) => h += hiddenCard(hd, HIDDEN[hd.key], step > i, false));
+  return h + `</div>`;
 }
 function hiddenCard(hd, H, flip, mine){
   const names = (hd.winners||[]).map(nameOf).join(', ') || '해당 없음';
@@ -396,15 +412,17 @@ function boardHTML(){
   const ss = S.session, ph = ss.round ? ss.phase : 'lobby', n = ss.count || 15;
   if(ph === 'lobby'){
     let tiles = ''; for(let i=1;i<=n;i++){ const k=K(i); tiles += `<div class="tile ${S.present[k]?'on':'off'}">${esc(nameOf(k))}</div>`; }
+    if(S.present[TEST_KEY]) tiles += `<div class="tile on" style="background:#fff0c2;border-color:var(--sun)">🧪 테스트</div>`;
     return `<div class="card sec"><h2 class="display" style="margin:0 0 12px;font-size:32px">📋 평균을 구할 수 있는 조사 질문의 조건</h2>${rulesHTML()}</div>
       <div class="card sec"><h3>들어온 학생 (${Object.keys(S.present).length}/${n})</h3><div class="tiles">${tiles}</div></div>`;
   }
   if(ph === 'collect'){
     let tiles = '', cnt = 0; for(let i=1;i<=n;i++){ const k=K(i), on = S.values[k]!=null; if(on) cnt++; tiles += `<div class="tile ${on?'on':''}">${on?'✅ ':''}${esc(nameOf(k))}</div>`; }
+    if(S.present[TEST_KEY]) tiles += `<div class="tile" style="background:#fff0c2">${S.values[TEST_KEY]!=null?'✅ ':''}🧪 테스트 <span class="muted">(통계 제외)</span></div>`;
     return qHTML() + `<div class="card sec"><h3 style="font-size:24px">답을 보낸 학생 ${cnt} / ${n}</h3><div class="tiles">${tiles}</div></div>`;
   }
   if(ph === 'predict' || ph === 'computing'){
-    const arr = valueList(), ac = Object.keys(S.answers).length;
+    const arr = valueList(), ac = Object.keys(real(S.answers)).length;
     return qHTML() + `<div class="card sec" style="display:flex;justify-content:space-between;align-items:center"><div><h3 style="font-size:26px;margin:0">이 값들의 평균은?</h3><div class="muted">${ss.mode==='int'?'반올림하여 자연수로':'소수 첫째 자리까지'} · 평균을 낸 학생 ${ac}명</div></div><div>${timerHTML()}</div></div>
       <div class="card sec"><h3>모인 값 ${arr.length}개</h3>${chipsHTML(arr)}${plotHTML(arr)}</div>`;
   }
@@ -449,7 +467,7 @@ function startRound(){
   T.checks = [false,false,false,false,false];
 }
 function startPredict(){
-  if(Object.keys(S.values).length < 2) return alert('답이 2개 이상 모여야 평균을 구할 수 있어요.');
+  if(Object.keys(real(S.values)).length < 2) return alert('답이 2개 이상 모여야 평균을 구할 수 있어요.');
   const t = now();
   R.child('session').update({ phase:'predict', startedAt:t, endsAt: t + (S.session.time||90)*1000 });
 }
@@ -476,10 +494,10 @@ function finishPredict(){
   });
 }
 function computeResult(){
-  const vals = S.values, nums = Object.keys(vals).sort();
+  const vals = real(S.values), nums = Object.keys(vals).sort();
   const n = nums.length, sum = nums.reduce((a,k) => a + vals[k], 0), avg = sum / n;
   const target = S.session.mode === 'int' ? Math.round(avg) : Math.round(avg*10)/10;
-  const ans = S.answers, EPS = 1e-9;
+  const ans = real(S.answers), EPS = 1e-9;
   const pts = {}; const add = (k,p) => pts[k] = (pts[k]||0) + p;
   const correct = Object.keys(ans).filter(k => Math.abs(ans[k].v - target) < EPS).sort((a,b) => ans[a].t - ans[b].t)
     .map((k,i) => { const p = CORRECT_PTS + (SPEED_BONUS[i]||0); add(k,p); return { num:k, pts:p, rank:i+1 }; });
