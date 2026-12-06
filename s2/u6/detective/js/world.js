@@ -105,17 +105,20 @@ function bench() {
 
 const loader = new THREE.TextureLoader();
 // 시안 그림을 그대로 3D 공간에 세운 인형 캐릭터.
-// 그림을 윗몸과 왼다리·오른다리로 나눠서 걸을 때 다리가 번갈아 움직여요.
-// 같은 이름의 -back, -side 그림이 있으면 뒤로 걸을 때·옆으로 걸을 때 자동으로 바꿔 보여 줘요.
+// - 앞(아래로 걷기)·뒤(위로 걷기)·옆(좌우로 걷기) 그림을 걷는 방향에 따라 바꿔 보여 줘요.
+// - 방향이 바뀔 때는 종이 인형이 몸을 돌리듯 부드럽게 돌아요.
+// - 앞/뒤 그림은 왼다리·오른다리를 번갈아 들고, 옆 그림은 두 다리가 앞뒤로 엇갈려요.
 export const PUPPETS = {
-  girl: { base: 'assets/chars/detective-girl', height: 2.0, split: 0.70, gap: 0.40, views: ['front'] },
-  boy:  { base: 'assets/chars/detective-boy',  height: 2.0, split: 0.66, gap: 0.50, views: ['front'] },
-  hiro: { base: 'assets/chars/hiro',           height: 1.15, split: 0.80, gap: 0.47, views: ['front'] },
+  girl: { base: 'assets/chars/detective-girl', height: 2.0, views: {
+    front: { split: 0.70, gap: 0.40 }, back: { split: 0.74, gap: 0.45 }, side: { split: 0.73, mode: 'scissor' } } },
+  boy:  { base: 'assets/chars/detective-boy',  height: 2.0, views: {
+    front: { split: 0.66, gap: 0.50 }, back: { split: 0.74, gap: 0.476 }, side: { split: 0.70, mode: 'scissor' } } },
+  hiro: { base: 'assets/chars/hiro',           height: 1.15, views: {
+    front: { split: 0.80, gap: 0.47 }, back: { split: 0.80, gap: 0.344 }, side: { split: 0.79, mode: 'scissor' } } },
 };
 function pieceGeo(u0, u1, v0, v1, x0, x1, y0, y1) {
   const geo = new THREE.PlaneGeometry(1, 1);
   const pos = geo.attributes.position, uv = geo.attributes.uv;
-  // PlaneGeometry 꼭짓점 순서: 왼위, 오른위, 왼아래, 오른아래
   const P = [[x0, y1], [x1, y1], [x0, y0], [x1, y0]], U = [[u0, v1], [u1, v1], [u0, v0], [u1, v0]];
   for (let i = 0; i < 4; i++) { pos.setXYZ(i, P[i][0], P[i][1], 0); uv.setXY(i, U[i][0], U[i][1]); }
   pos.needsUpdate = uv.needsUpdate = true; geo.computeBoundingSphere();
@@ -126,39 +129,45 @@ function makeBillboard(kind) {
   const g = new THREE.Group();
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; shadow.scale.set(1, 0.45, 1); g.add(shadow);
-  const pivot = new THREE.Group(); pivot.rotation.x = -0.6; g.add(pivot);
+  const pivot = new THREE.Group(); pivot.rotation.x = -0.45; g.add(pivot);
   const flip = new THREE.Group(); pivot.add(flip);
-  const mk = () => new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.06, side: THREE.DoubleSide, color: 0xfff1dc });
-  const upper = new THREE.Mesh(new THREE.BufferGeometry(), mk()); upper.renderOrder = 3;
-  const legL = new THREE.Mesh(new THREE.BufferGeometry(), mk()); legL.renderOrder = 2;
-  const legR = new THREE.Mesh(new THREE.BufferGeometry(), mk()); legR.renderOrder = 2;
-  flip.add(legL, legR, upper); flip.visible = false;
-  const u = { pivot, flip, shadow, upper, legL, legR, face: 1, dir: 'front', shown: null, tex: {}, H, W: H * 0.5, hip: 0, cfg };
+  const mk = c => new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.06, side: THREE.DoubleSide, color: c });
+  const upper = new THREE.Mesh(new THREE.BufferGeometry(), mk(0xfff1dc)); upper.renderOrder = 3;
+  const legA = new THREE.Mesh(new THREE.BufferGeometry(), mk(0xfff1dc)); legA.renderOrder = 2;
+  const legB = new THREE.Mesh(new THREE.BufferGeometry(), mk(0xfff1dc)); legB.renderOrder = 1;
+  flip.add(legB, legA, upper); flip.visible = false;
+  const u = { pivot, flip, shadow, upper, legA, legB, cfg, H, W: H * 0.5, hip: 0, mode: 'pair',
+    tex: {}, shown: null, face: 1, shownFace: 1, want: 'front', turn: 0 };
   g.userData = u;
-  function build(tex) {
-    const W = H * tex.image.width / tex.image.height; u.W = W;
-    const legV = 1 - cfg.split, ov = 0.03, gx = cfg.gap;
-    const hip = legV * H; u.hip = hip + ov * H;
-    upper.geometry.dispose(); legL.geometry.dispose(); legR.geometry.dispose();
-    upper.geometry = pieceGeo(0, 1, legV, 1, -W / 2, W / 2, hip, H);
-    // 다리는 엉덩이(위쪽)를 기준으로 움직이도록 원점을 위에 둬요
-    legL.geometry = pieceGeo(0, gx, 0, legV + ov, -W / 2, -W / 2 + W * gx, -u.hip, 0);
-    legR.geometry = pieceGeo(gx, 1, 0, legV + ov, -W / 2 + W * gx, W / 2, -u.hip, 0);
-    legL.position.y = legR.position.y = u.hip;
-    for (const m of [upper, legL, legR]) { m.material.map = tex; m.material.needsUpdate = true; }
+  function build(view) {
+    const tex = u.tex[view], vc = cfg.views[view];
+    const W = H * tex.image.width / tex.image.height; u.W = W; u.mode = vc.mode || 'pair';
+    const legV = 1 - vc.split, ov = 0.03; u.hip = (legV + ov) * H;
+    [upper, legA, legB].forEach(m => m.geometry.dispose());
+    upper.geometry = pieceGeo(0, 1, legV, 1, -W / 2, W / 2, legV * H, H);
+    if (u.mode === 'scissor') {
+      // 옆모습: 같은 다리 그림 두 장을 엇갈리게 움직여 걷는 다리를 만들어요
+      legA.geometry = pieceGeo(0, 1, 0, legV + ov, -W / 2, W / 2, -u.hip, 0);
+      legB.geometry = pieceGeo(0, 1, 0, legV + ov, -W / 2, W / 2, -u.hip, 0);
+      legB.material.color.setHex(0xb9b0a3); legB.visible = true;
+    } else {
+      const gx = vc.gap;
+      legA.geometry = pieceGeo(0, gx, 0, legV + ov, -W / 2, -W / 2 + W * gx, -u.hip, 0);
+      legB.geometry = pieceGeo(gx, 1, 0, legV + ov, -W / 2 + W * gx, W / 2, -u.hip, 0);
+      legB.material.color.setHex(0xfff1dc);
+    }
+    legA.position.set(0, u.hip, 0); legB.position.set(0, u.hip, -0.002);
+    legA.rotation.z = legB.rotation.z = 0;
+    for (const m of [upper, legA, legB]) { m.material.map = tex; m.material.needsUpdate = true; }
     shadow.scale.set(Math.max(0.6, W * 0.9), 0.4, 1);
     flip.visible = true;
   }
-  u.show = dir => {
-    const want = u.tex[dir] ? dir : 'front';
-    if (u.shown === want || !u.tex[want]) return;
-    u.shown = want; build(u.tex[want]);
-  };
-  const load = (dir, required) => loader.load(cfg.base + (dir === 'front' ? '' : '-' + dir) + '.webp', tex => {
-    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; u.tex[dir] = tex;
-    if (dir === 'front' && !u.shown) u.show('front');
-  }, undefined, () => {});
-  (cfg.views || ['front']).forEach(v => load(v));
+  u.has = v => !!u.tex[v];
+  u.apply = (view, face) => { if (u.shown !== view) { u.shown = view; build(view); } u.shownFace = face; };
+  Object.keys(cfg.views).forEach(v => loader.load(cfg.base + (v === 'front' ? '' : '-' + v) + '.webp', tex => {
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; u.tex[v] = tex;
+    if (v === 'front' && !u.shown) u.apply('front', 1);
+  }, undefined, () => {}));
   return g;
 }
 // 문 위 벽에 붙은 이름판
@@ -276,6 +285,7 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
   const input = { x: 0, z: 0 };
   let target = null, nearId = null;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const focus = new THREE.Vector3(-17.5, 0, 0.25);
 
   function available(id) {
     if (id === 'gym') return stage >= 0;
@@ -319,37 +329,50 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObject(floor)[0];
-    if (hit) { target = hit.point.clone(); target.x = clamp(target.x, -19.2, 19.2); target.z = clamp(target.z, -2.3, 2.3); marker.position.set(target.x, 0.03, target.z); marker.visible = true; }
+    if (hit) { target = hit.point.clone(); target.x = clamp(target.x, -19.2, 19.2); target.z = clamp(target.z, -1.9, 2.3); marker.position.set(target.x, 0.03, target.z); marker.visible = true; }
   }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   // 걷기: 통통 튀고 좌우로 살짝 흔들려요. 숨쉬기처럼 가만히 있을 때도 살짝 움직여요.
-  function animate(obj, mag, wt, t) {
-    const u = obj.userData; if (!u.upper) return;
-    u.show(u.dir);
-    const moving = mag > 0.05, H = u.H;
-    const sw = Math.sin(wt);
-    if (moving) {
-      // 다리를 번갈아 들어 올리고 살짝 앞뒤로 흔들어요
-      u.legL.position.y = u.hip + Math.max(0, sw) * 0.06 * H;
-      u.legR.position.y = u.hip + Math.max(0, -sw) * 0.06 * H;
-      u.legL.rotation.z = sw * 0.07; u.legR.rotation.z = sw * 0.07;
-      u.legL.scale.y = 1 - Math.max(0, sw) * 0.12; u.legR.scale.y = 1 - Math.max(0, -sw) * 0.12;
-      u.upper.position.y = Math.abs(Math.cos(wt)) * 0.025 * H;
-      u.upper.scale.y = 1;
-      u.pivot.rotation.z = sw * 0.035;
-    } else {
-      u.legL.position.y = u.legR.position.y = u.hip; u.legL.rotation.z = u.legR.rotation.z = 0; u.legL.scale.y = u.legR.scale.y = 1;
-      u.upper.position.y = 0; u.upper.scale.y = 1 + Math.sin(t / 450) * 0.008;
-      u.pivot.rotation.z *= 0.8;
-    }
-    u.flip.scale.x = u.shown === 'side' ? u.face : (u.shown === 'back' ? 1 : u.face);
-    u.shadow.material.opacity = 0.3 - (moving ? Math.abs(Math.cos(wt)) * 0.03 : 0);
+  // 걷는 방향 → 보여 줄 그림과 좌우 방향
+  function wantView(u, mx, mz) {
+    if (Math.abs(mx) < 0.05 && Math.abs(mz) < 0.05) return;
+    if (Math.abs(mx) > Math.abs(mz) * 0.9) { u.want = 'side'; u.face = mx < 0 ? -1 : 1; }
+    else if (mz < 0) { u.want = 'back'; }
+    else { u.want = 'front'; }
   }
-  function dirOf(mx, mz) {
-    if (Math.abs(mx) < 0.05 && Math.abs(mz) < 0.05) return null;
-    if (mz < 0 && Math.abs(mz) > Math.abs(mx) * 1.2) return 'back';
-    if (Math.abs(mx) > Math.abs(mz) * 0.8) return 'side';
-    return 'front';
+  function animate(obj, mag, wt, t, dt) {
+    const u = obj.userData; if (!u.upper || !u.shown) return;
+    // 보여 줄 그림 정하기 (그림이 없으면 앞모습을 좌우로 돌려 써요)
+    let view = u.has(u.want) ? u.want : 'front';
+    let face = (view === 'side' || (view === 'front' && u.want === 'side')) ? u.face : 1;
+    // 몸 돌리기: 지금 모습과 다르면 0.18초 동안 납작해졌다가 새 모습으로 펴져요
+    if ((view !== u.shown || face !== u.shownFace) && u.turn === 0) { u.turn = 0.0001; u.next = [view, face]; }
+    let sx = u.shownFace;
+    if (u.turn > 0) {
+      u.turn += dt / 0.18;
+      if (u.turn >= 0.5 && u.next) { u.apply(u.next[0], u.next[1]); u.next = null; }
+      sx = u.shownFace * Math.abs(Math.cos(Math.min(1, u.turn) * Math.PI));
+      if (u.turn >= 1) { u.turn = 0; sx = u.shownFace; }
+    }
+    u.flip.scale.x = Math.max(0.04, Math.abs(sx)) * Math.sign(sx || 1);
+    const moving = mag > 0.05, H = u.H, sw = Math.sin(wt);
+    if (moving && u.mode === 'scissor') {
+      u.legA.rotation.z = sw * 0.32; u.legB.rotation.z = -sw * 0.32;
+      u.legA.position.y = u.legB.position.y = u.hip;
+      u.legA.scale.y = u.legB.scale.y = 1;
+      u.upper.position.y = Math.abs(Math.cos(wt)) * 0.03 * H;
+    } else if (moving) {
+      u.legA.position.y = u.hip + Math.max(0, sw) * 0.055 * H;
+      u.legB.position.y = u.hip + Math.max(0, -sw) * 0.055 * H;
+      u.legA.rotation.z = u.legB.rotation.z = 0;
+      u.legA.scale.y = 1 - Math.max(0, sw) * 0.1; u.legB.scale.y = 1 - Math.max(0, -sw) * 0.1;
+      u.upper.position.y = Math.abs(Math.cos(wt)) * 0.022 * H;
+    } else {
+      u.legA.position.y = u.legB.position.y = u.hip;
+      u.legA.rotation.z *= 0.7; u.legB.rotation.z *= 0.7; u.legA.scale.y = u.legB.scale.y = 1;
+      u.upper.position.y *= 0.7;
+    }
+    u.shadow.material.opacity = 0.3;
   }
 
   function tick(t) {
@@ -367,30 +390,33 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     const speed = 4.2;
     if (mag > 0.05) {
       player.position.x = clamp(player.position.x + mx * speed * dt, -19.2, 19.2);
-      player.position.z = clamp(player.position.z + mz * speed * dt, -2.3, 2.3);
-      if (Math.abs(mx) > 0.2) player.userData.face = mx < 0 ? -1 : 1;
-      const pd = dirOf(mx, mz); if (pd) player.userData.dir = pd;
+      player.position.z = clamp(player.position.z + mz * speed * dt, -1.9, 2.3);
+      wantView(player.userData, mx, mz);
       walkT += dt * 10 * mag; stepT += dt * mag;
       if (stepT > 0.34) { stepT = 0; onStep(); }
     } else { walkT *= 0.8; stepT = 0.3; }
-    animate(player, mag, walkT, t);
+    animate(player, mag, walkT, t, dt);
     // 히로 따라오기 (탐정 뒤쪽 옆에서)
-    const pf = player.userData.face;
-    const behind = new THREE.Vector3(player.position.x - pf * 0.95, 0, player.position.z + 0.35);
+    const pu = player.userData, pf = pu.shown === 'side' ? pu.shownFace : 0;
+    const behind = new THREE.Vector3(player.position.x - (pf || 1) * 0.95, 0, player.position.z + (pu.want === 'back' ? 0.9 : 0.35));
     const gd = behind.clone().sub(gecko.position); gd.y = 0;
     const gm = Math.min(1, gd.length() * 1.5);
-    if (gd.length() > 0.05) { gecko.position.addScaledVector(gd, Math.min(1, dt * 4)); if (Math.abs(gd.x) > 0.05) gecko.userData.face = gd.x < 0 ? -1 : 1; if (gm > 0.3) { const gdir = dirOf(gd.x, gd.z); if (gdir) gecko.userData.dir = gdir; } else gecko.userData.dir = player.userData.dir; }
+    if (gd.length() > 0.05) gecko.position.addScaledVector(gd, Math.min(1, dt * 4));
+    if (gd.length() > 0.45) wantView(gecko.userData, gd.x, gd.z);
     gecko.userData.walk = (gecko.userData.walk || 0) + dt * 12 * gm;
-    animate(gecko, gm, gecko.userData.walk, t);
+    animate(gecko, gm, gecko.userData.walk, t, dt);
     // 카메라
-    const camTarget = new THREE.Vector3(player.position.x, 0.8, player.position.z - 0.6);
-    const want = new THREE.Vector3(player.position.x, 7.6, player.position.z + 7.2);
-    camera.position.lerp(want, Math.min(1, dt * 4)); camera.lookAt(camTarget);
+    // 카메라: 부드럽게 따라가는 초점을 기준으로 위치와 바라보는 곳을 함께 옮겨서 흔들리지 않아요
+    const k = 1 - Math.exp(-dt * 4);
+    focus.x += (player.position.x - focus.x) * k; focus.z += (player.position.z * 0.5 - focus.z) * k;
+    camera.position.set(focus.x, 7.6, focus.z + 7.2); camera.lookAt(focus.x, 0.8, focus.z - 0.6);
     // 반짝임
     const pulse = 0.5 + 0.5 * Math.sin(t / 300);
     sparkle.position.y = 0.9 + pulse * 0.15; marker.material.opacity = 0.4 + pulse * 0.5;
     // 가까운 지점
-    let best = null, bd = 2.0;
+    let best = null, bd = 1.9;
+    const curSpot = SPOTS.find(q => q.id === nearId);
+    if (curSpot && spotPos(curSpot).distanceTo(player.position) < 2.5) { best = curSpot; bd = spotPos(curSpot).distanceTo(player.position) - 0.6; }
     for (const s of SPOTS) { const d = spotPos(s).distanceTo(player.position); if (d < bd) { bd = d; best = s; } }
     for (const s of SPOTS) { const d = doors[s.id]; if (d) d.leafM.emissive.setHex(available(s.id) ? (best === s ? 0x3a3010 : Math.round(pulse * 0x18) * 0x010100) : 0); }
     const id = best ? best.id : null;
@@ -407,8 +433,8 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     setStage, setAvatar, resize,
     setInput(x, z) { input.x = x; input.z = z; },
     tap: tapAt,
-    placeAt(id) { const s = SPOTS.find(q => q.id === id); if (!s) return; const p = spotPos(s); player.position.set(clamp(p.x, -18.6, 18.6), 0, clamp(p.z * 0.7, -1.8, 1.8)); gecko.position.set(player.position.x + 0.6, 0, player.position.z + 0.6); camera.position.set(player.position.x, 7.6, player.position.z + 7.2); target = null; marker.visible = false; },
+    placeAt(id) { const s = SPOTS.find(q => q.id === id); if (!s) return; const p = spotPos(s); player.position.set(clamp(p.x, -18.6, 18.6), 0, clamp(p.z * 0.7, -1.8, 1.8)); gecko.position.set(player.position.x - 0.9, 0, player.position.z + 0.35); focus.set(player.position.x, 0, player.position.z * 0.5); target = null; marker.visible = false; },
     getPos() { return { x: player.position.x, z: player.position.z }; },
-    setPos(x, z) { player.position.set(x, 0, z); gecko.position.set(x + 0.6, 0, z + 0.6); camera.position.set(x, 7.6, z + 7.2); },
+    setPos(x, z) { player.position.set(x, 0, z); gecko.position.set(x - 0.9, 0, z + 0.35); focus.set(x, 0, z * 0.5); },
   };
 }
