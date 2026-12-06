@@ -1,5 +1,6 @@
 // 3D 별관 복도 — 평면도 시안(맵) 기준 로우폴리 구성
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const C = {
   navy: 0x1f2f5a, teal: 0x3f7a6c, tealDark: 0x2f5e55, slate: 0x6a809a, cream: 0xf1e2c6,
@@ -116,6 +117,33 @@ export const PUPPETS = {
   hiro: { base: 'assets/chars/hiro',           height: 1.15, views: {
     front: { split: 0.80, gap: 0.47 }, back: { split: 0.80, gap: 0.344 }, side: { split: 0.79, mode: 'scissor' } } },
 };
+// 3D 모델 (Idle·Walk 애니메이션이 들어 있는 GLB, 앞쪽이 +Z)
+const MODELS = {
+  girl: { url: 'assets/models/detective-girl.glb', height: 1.78 },
+  boy:  { url: 'assets/models/detective-boy.glb',  height: 1.78 },
+  hiro: { url: 'assets/models/hiro.glb',           height: 1.2 },
+};
+const gltfLoader = new GLTFLoader();
+function attachModel(group, kind) {
+  const m = MODELS[kind]; if (!m) return;
+  gltfLoader.load(m.url, gltf => {
+    const u = group.userData, model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+    const k = m.height / size.y; model.scale.setScalar(k);
+    model.position.y = -box.min.y * k;
+    model.traverse(o => { if (o.isMesh && o.material) { o.material.envMapIntensity = 0.6; } });
+    const holder = new THREE.Group(); holder.add(model); holder.rotation.y = u.heading || 0; group.add(holder);
+    const mixer = new THREE.AnimationMixer(model);
+    const clip = n => gltf.animations.find(a => a.name.toLowerCase() === n);
+    const idle = clip('idle') ? mixer.clipAction(clip('idle')) : null;
+    const walk = clip('walk') ? mixer.clipAction(clip('walk')) : null;
+    if (idle) { idle.play(); idle.setEffectiveWeight(1); }
+    if (walk) { walk.play(); walk.setEffectiveWeight(0); }
+    Object.assign(u, { model: holder, mixer, aIdle: idle, aWalk: walk, walkW: 0 });
+    u.flip.visible = false;
+    u.shadow.scale.set(m.height * 0.55, m.height * 0.3, 1);
+  }, undefined, err => console.warn('3D 모델을 불러오지 못해 그림 캐릭터로 보여 줘요:', m.url, err));
+}
 function pieceGeo(u0, u1, v0, v1, x0, x1, y0, y1) {
   const geo = new THREE.PlaneGeometry(1, 1);
   const pos = geo.attributes.position, uv = geo.attributes.uv;
@@ -163,7 +191,7 @@ function softShadow() {
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128); shadowTex = new THREE.CanvasTexture(cv); return shadowTex;
 }
 // 카메라가 내려다보는 각도와 같게 세워서, 그림이 비스듬히 납작해 보이지 않게 해요
-const CAM_PITCH = Math.atan2(6.8, 7.8);
+const CAM_PITCH = Math.atan2(4.4, 7.8);
 
 function makeBillboard(kind) {
   const cfg = PUPPETS[kind] || PUPPETS.girl; const H = cfg.height;
@@ -202,7 +230,7 @@ function makeBillboard(kind) {
     legA.rotation.z = legB.rotation.z = 0;
     for (const m of [upper, legA, legB]) { m.material.map = tex; m.material.emissiveMap = tex; m.material.normalMap = u.nrm[view] || null; m.material.needsUpdate = true; }
     shadow.scale.set(Math.max(0.7, W * 1.0), 0.42, 1);
-    flip.visible = true;
+    flip.visible = !u.model;
   }
   u.has = v => !!u.tex[v];
   u.apply = (view, face) => { if (u.shown !== view) { u.shown = view; build(view); } u.shownFace = face; };
@@ -211,6 +239,7 @@ function makeBillboard(kind) {
     try { u.nrm[v] = makeNormalMap(tex.image); } catch (e) {}
     if (v === 'front' && !u.shown) u.apply('front', 1);
   }, undefined, () => {}));
+  attachModel(g, kind);
   return g;
 }
 // 문 위 벽에 붙은 이름판
@@ -380,12 +409,26 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
   // 걷는 방향 → 보여 줄 그림과 좌우 방향
   function wantView(u, mx, mz) {
     if (Math.abs(mx) < 0.05 && Math.abs(mz) < 0.05) return;
+    u.heading = Math.atan2(mx, mz);
     if (Math.abs(mx) > Math.abs(mz) * 0.9) { u.want = 'side'; u.face = mx < 0 ? -1 : 1; }
     else if (mz < 0) { u.want = 'back'; }
     else { u.want = 'front'; }
   }
   function animate(obj, mag, wt, t, dt) {
-    const u = obj.userData; if (!u.upper || !u.shown) return;
+    const u = obj.userData;
+    if (u.model) {
+      // 3D 모델: 걷기·서 있기 동작을 부드럽게 섞고, 가는 방향으로 몸을 돌려요
+      const moving = mag > 0.05;
+      u.walkW += ((moving ? 1 : 0) - u.walkW) * Math.min(1, dt * 8);
+      if (u.aWalk) { u.aWalk.setEffectiveWeight(u.walkW); u.aWalk.timeScale = 0.8 + mag * 0.5; }
+      if (u.aIdle) u.aIdle.setEffectiveWeight(1 - u.walkW);
+      u.mixer.update(dt);
+      let dr = (u.heading || 0) - u.model.rotation.y;
+      while (dr > Math.PI) dr -= Math.PI * 2; while (dr < -Math.PI) dr += Math.PI * 2;
+      u.model.rotation.y += dr * Math.min(1, dt * 10);
+      return;
+    }
+    if (!u.upper || !u.shown) return;
     // 보여 줄 그림 정하기 (그림이 없으면 앞모습을 좌우로 돌려 써요)
     let view = u.has(u.want) ? u.want : 'front';
     let face = (view === 'side' || (view === 'front' && u.want === 'side')) ? u.face : 1;
@@ -444,7 +487,11 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     animate(player, mag, walkT, t, dt);
     // 히로 따라오기 (탐정 뒤쪽 옆에서)
     const pu = player.userData, pf = pu.shown === 'side' ? pu.shownFace : 0;
-    const behind = new THREE.Vector3(player.position.x - (pf || 1) * 0.95, 0, player.position.z + (pu.want === 'back' ? 0.9 : 0.35));
+    const hd = pu.heading || 0;
+    const behind = pu.model
+      ? new THREE.Vector3(player.position.x - Math.sin(hd) * 0.75 + Math.cos(hd) * 0.85, 0, player.position.z - Math.cos(hd) * 0.75 - Math.sin(hd) * 0.85)
+      : new THREE.Vector3(player.position.x - (pf || 1) * 0.95, 0, player.position.z + (pu.want === 'back' ? 0.9 : 0.35));
+    behind.z = clamp(behind.z, -1.55, 2.3);
     const gd = behind.clone().sub(gecko.position); gd.y = 0;
     const gm = Math.min(1, gd.length() * 1.5);
     if (gd.length() > 0.05) gecko.position.addScaledVector(gd, Math.min(1, dt * 4));
@@ -455,7 +502,7 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     // 카메라: 부드럽게 따라가는 초점을 기준으로 위치와 바라보는 곳을 함께 옮겨서 흔들리지 않아요
     const k = 1 - Math.exp(-dt * 4);
     focus.x += (player.position.x - focus.x) * k; focus.z += (player.position.z * 0.5 - focus.z) * k;
-    camera.position.set(focus.x, 7.6, focus.z + 7.2); camera.lookAt(focus.x, 0.8, focus.z - 0.6);
+    camera.position.set(focus.x, 5.4, focus.z + 7.4); camera.lookAt(focus.x, 1.0, focus.z - 0.4);
     // 반짝임
     const pulse = 0.5 + 0.5 * Math.sin(t / 300);
     sparkle.position.y = 0.9 + pulse * 0.15; marker.material.opacity = 0.4 + pulse * 0.5;
