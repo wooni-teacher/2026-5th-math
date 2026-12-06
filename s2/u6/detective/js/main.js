@@ -46,14 +46,12 @@ function typeLine(line) {
     const el = $('dlg-text'); el.textContent = '';
     $('dialog').classList.remove('hidden');
     const text = line.text; let i = 0;
-    typing = {
-      finish() { clearInterval(this.iv); el.textContent = text; typing = null; },
-      iv: setInterval(() => {
-        i++; el.textContent = text.slice(0, i);
-        if (i % 2 === 0 && text[i - 1] !== ' ') sfx.blip(p.pitch || 1);
-        if (i >= text.length) { clearInterval(typing.iv); typing = null; }
-      }, 32),
-    };
+    const iv = setInterval(() => {
+      i++; el.textContent = text.slice(0, i);
+      if (i % 2 === 0 && text[i - 1] !== ' ') sfx.blip(p.pitch || 1);
+      if (i >= text.length) { clearInterval(iv); if (typing && typing.iv === iv) typing = null; }
+    }, 32);
+    typing = { iv, finish() { clearInterval(iv); el.textContent = text; typing = null; } };
     dlgResolve = resolve;
   });
 }

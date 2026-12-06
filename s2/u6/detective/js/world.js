@@ -13,7 +13,7 @@ export const SPOTS = [
   { id: 'gym',      room: 'gym',      x: -9,    z: -2.9, face: 'n', label: '체육 창고', no: '1' },
   { id: 'hall',     room: 'hall',     x: -1.5,  z: 0,    face: 'floor', label: '진흙 발자국', no: '2' },
   { id: 'art',      room: 'art',      x: 8,     z: -2.9, face: 'n', label: '미술실', no: '3' },
-  { id: 'store',    room: 'store',    x: 4,     z: 2.9,  face: 's', label: '매점', no: '4' },
+  { id: 'store',    room: 'store',    x: 4,     z: 2.9,  face: 's', label: '매점', no: '4', awning: true },
   { id: 'security', room: 'security', x: 19.4,  z: 0,    face: 'e', label: '경비실', no: '5' },
 ];
 
@@ -105,6 +105,8 @@ function bench() {
 }
 
 const loader = new THREE.TextureLoader();
+// 다른 폴더의 게임이 이 파일을 함께 쓸 때 그림·모델 경로 앞에 붙는 주소
+let ASSET = '';
 // 시안 그림을 그대로 3D 공간에 세운 인형 캐릭터.
 // - 앞(아래로 걷기)·뒤(위로 걷기)·옆(좌우로 걷기) 그림을 걷는 방향에 따라 바꿔 보여 줘요.
 // - 방향이 바뀔 때는 종이 인형이 몸을 돌리듯 부드럽게 돌아요.
@@ -126,7 +128,7 @@ const MODELS = {
 const gltfLoader = new GLTFLoader();
 function attachModel(group, kind) {
   const m = MODELS[kind]; if (!m) return;
-  gltfLoader.load(m.url, gltf => {
+  gltfLoader.load(ASSET + m.url, gltf => {
     const u = group.userData, model = gltf.scene;
     const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const k = m.height / size.y; model.scale.setScalar(k);
@@ -234,7 +236,7 @@ function makeBillboard(kind) {
   }
   u.has = v => !!u.tex[v];
   u.apply = (view, face) => { if (u.shown !== view) { u.shown = view; build(view); } u.shownFace = face; };
-  Object.keys(cfg.views).forEach(v => loader.load(cfg.base + (v === 'front' ? '' : '-' + v) + '.webp', tex => {
+  Object.keys(cfg.views).forEach(v => loader.load(ASSET + cfg.base + (v === 'front' ? '' : '-' + v) + '.webp', tex => {
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; u.tex[v] = tex;
     try { u.nrm[v] = makeNormalMap(tex.image); } catch (e) {}
     if (v === 'front' && !u.shown) u.apply('front', 1);
@@ -262,7 +264,9 @@ function makePlaque(no, text) {
   return { mesh, draw };
 }
 
-export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep = () => {} } = {}) {
+export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep = () => {}, spots = SPOTS, isOpen = null, assetBase = '' } = {}) {
+  ASSET = assetBase;
+  const SPOTS = spots;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -326,7 +330,9 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     const sign = plaque.mesh, lock = { visible: false };
     if (s.face === 'n') { g.position.set(s.x, 0, -3.0); }
     if (s.face === 's') { g.position.set(s.x, 0, 3.0); g.rotation.y = Math.PI; frame.scale.y = 0.4; frame.position.y = 0.5; leaf.visible = false; glass.visible = false; knob.visible = false;
-      sign.position.set(0, 1.85, -0.55); sign.rotation.set(0.35, Math.PI, 0);
+      sign.position.set(0, 1.3, -0.45); sign.rotation.set(0.3, Math.PI, 0); sign.scale.setScalar(0.78);
+    }
+    if (s.face === 's' && s.awning) {
       // 매점 차양
       const aw = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.8), lam(C.coral)); aw.position.set(0, 1.3, -0.2); g.add(aw);
       for (let i = 0; i < 4; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.82), lam(0xfff1d6)); st.position.set(-0.9 + i * 0.6, 1.31, -0.2); g.add(st); }
@@ -336,7 +342,8 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     scene.add(g);
     doors[s.id] = { group: g, leafM, lock, sign, plaque };
   }
-  // 진흙 발자국 (2번 조사 지점)
+  // 진흙 발자국 (2번 조사 지점) — 바닥 조사 지점이 있는 게임에서만 보여요
+  const hasFloor = SPOTS.some(q => q.face === 'floor');
   const printM = lam(0x5a3a22);
   const prints = new THREE.Group();
   for (let i = 0; i < 7; i++) {
@@ -344,7 +351,7 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     p.scale.set(0.7, 1.4, 1); p.rotation.x = -Math.PI / 2; p.rotation.z = Math.PI / 2;
     p.position.set(-6.5 + i * 1.5, 0.02, (i % 2 ? 0.25 : -0.25) - 0.6); prints.add(p);
   }
-  scene.add(prints);
+  if (hasFloor) scene.add(prints);
   const sparkle = iconSprite('✨'); sparkle.position.set(-1.5, 0.9, -0.6); sparkle.scale.set(0.9, 0.9, 1); scene.add(sparkle);
 
   // 플레이어와 히로
@@ -361,6 +368,7 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
   const focus = new THREE.Vector3(-17.5, 0, 0.25);
 
   function available(id) {
+    if (isOpen) return isOpen(id, stage);
     if (id === 'gym') return stage >= 0;
     if (id === 'hall') return stage >= 1;
     if (id === 'art') return stage >= 2;
@@ -380,11 +388,11 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     for (const s of SPOTS) {
       const d = doors[s.id]; if (!d) continue;
       const open = available(s.id);
-      d.plaque.draw(!open || s.id === 'trophy');
+      d.plaque.draw(!open);
       d.leafM.emissive.setHex(0x000000);
     }
     const hallOn = stage >= 1;
-    sparkle.visible = hallOn;
+    sparkle.visible = hasFloor && hallOn;
     printM.color.setHex(hallOn ? 0x6b4226 : 0x4a3524);
     nearId = '__reset';
   }
