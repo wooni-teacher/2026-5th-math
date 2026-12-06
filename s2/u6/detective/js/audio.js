@@ -96,6 +96,11 @@ export const sfx = {
     tone(70, t, 0.35, { type: 'sine', vol: 0.5, slideTo: 40 });
     noise(t, 0.2, { type: 'lowpass', freq: 300, vol: 0.5 });
   },
+  // 문 앞에 도착 (장소 안내)
+  arrive() {
+    if (!ready()) return; const t = ctx.currentTime;
+    tone(660, t, 0.22, { type: 'sine', vol: 0.1 }); tone(990, t + 0.09, 0.3, { type: 'sine', vol: 0.09 });
+  },
   // 버튼 탭
   tap() {
     if (!ready()) return; const t = ctx.currentTime;

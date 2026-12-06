@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
 <link rel="stylesheet" href="game.css">
-<link rel="preload" as="image" href="assets/art/cover.webp">
+<link rel="preload" as="image" href="assets/art/cover.gif">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -24,6 +24,7 @@
       <div class="pill timer"><span>⏱</span><span id="hud-timer">40:00</span></div>
     </div>
     <div id="joy" class="joy"><div class="joy-knob"></div></div>
+    <div id="arrive" class="arrive"><img id="arr-img" alt=""><div class="arr-txt"><div class="arr-no" id="arr-no"></div><div class="arr-name" id="arr-name"></div><div class="arr-sub" id="arr-sub"></div></div><div class="arr-state" id="arr-state"></div></div>
     <button id="act" class="act hidden"></button>
     <div class="hud-btns">
       <button class="round-btn" id="btn-hint"><img src="assets/chars/hiro.webp" alt=""><span>힌트 도마뱀</span></button>
@@ -58,19 +59,14 @@
     <img id="scene-bg" alt="">
   </section>
 
-  <!-- 표지 -->
+  <!-- 표지: 움직이는 배경 + START -->
   <section id="scr-title" class="screen active">
-    <img class="cover" src="assets/art/cover.webp" alt="">
-    <div class="title-box">
-      <div class="title-sub">평균 탐정 사무소</div>
-      <h1>사라진 황금 줄넘기</h1>
-      <p>5학년 2학기 수학 · 평균 방탈출 추리</p>
-      <div class="title-btns">
-        <button class="btn gold big" id="btn-new">새로 시작하기</button>
-        <button class="btn ghost big hidden" id="btn-continue">이어하기</button>
-      </div>
-      <a class="back-link" href="../index.html">← 6단원으로</a>
+    <img class="cover" id="cover-img" src="assets/art/cover.gif" alt="평균 탐정 사무소: 사라진 황금 줄넘기" onerror="this.onerror=null;this.src='assets/art/cover.webp'">
+    <div class="start-wrap">
+      <button class="start-btn" id="btn-new">START</button>
+      <button class="cont-btn hidden" id="btn-continue">이어하기</button>
     </div>
+    <a class="back-corner" href="../index.html">← 6단원</a>
   </section>
 
   <!-- 캐릭터 선택 -->

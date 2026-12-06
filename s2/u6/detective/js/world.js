@@ -103,6 +103,47 @@ function bench() {
   g.add(seat); return g;
 }
 
+const loader = new THREE.TextureLoader();
+// 시안 그림을 그대로 3D 공간에 세우는 캐릭터 (종이 인형처럼 카메라를 향해 서 있어요)
+function makeBillboard(url, height) {
+  const g = new THREE.Group();
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; shadow.scale.set(1, 0.45, 1); g.add(shadow);
+  const pivot = new THREE.Group(); pivot.rotation.x = -0.6; g.add(pivot);
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.06, side: THREE.DoubleSide, color: 0xfff1dc, depthWrite: true });
+  const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, 0.5, 0);
+  const card = new THREE.Mesh(geo, mat); card.renderOrder = 2; pivot.add(card);
+  g.userData = { card, pivot, shadow, mat, face: 1, w: height * 0.5, h: height };
+  card.scale.set(height * 0.5, height, 1); card.visible = false;
+  loader.load(url, tex => {
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    mat.map = tex; mat.needsUpdate = true;
+    g.userData.w = height * tex.image.width / tex.image.height;
+    card.scale.set(g.userData.w, height, 1); card.visible = true;
+    shadow.scale.set(Math.max(0.6, g.userData.w * 0.9), 0.4, 1);
+  });
+  return g;
+}
+// 문 위 벽에 붙은 이름판
+function makePlaque(no, text) {
+  const cv = document.createElement('canvas'); cv.width = 768; cv.height = 192;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.475), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  function draw(locked) {
+    const g = cv.getContext('2d'); g.clearRect(0, 0, 768, 192);
+    g.fillStyle = '#5a3a24'; roundRect(g, 4, 4, 760, 184, 34); g.fill();
+    g.fillStyle = '#1f2f5a'; roundRect(g, 16, 16, 736, 160, 26); g.fill();
+    g.strokeStyle = 'rgba(242,193,78,.9)'; g.lineWidth = 5; roundRect(g, 24, 24, 720, 144, 22); g.stroke();
+    g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(104, 96, 50, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1f2f5a'; g.font = '64px "Jua", "Pretendard", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(no, 104, 100);
+    g.fillStyle = '#fff3dc'; g.font = '72px "Jua", "Pretendard", sans-serif'; g.textAlign = 'left'; g.fillText(text, 178, 100);
+    if (locked) { g.font = '58px sans-serif'; g.textAlign = 'right'; g.fillText('🔒', 724, 100); }
+    tex.needsUpdate = true;
+  }
+  draw(false);
+  return { mesh, draw };
+}
+
 export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep = () => {} } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -162,10 +203,11 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), lam(C.gold)); knob.position.set(0.5, 1.1, 0.14);
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.6), new THREE.MeshBasicMaterial({ color: 0xffc874 })); glass.position.set(0, 1.75, 0.12);
     g.add(frame, leaf, knob, glass);
-    const sign = labelSprite(s.no, s.label); sign.position.set(0, 3.0, 0.3); g.add(sign);
-    const lock = iconSprite('🔒'); lock.position.set(0.95, 2.25, 0.4); g.add(lock);
+    const plaque = makePlaque(s.no, s.label); plaque.mesh.position.set(0, 2.78, 0.13); g.add(plaque.mesh);
+    const sign = plaque.mesh, lock = { visible: false };
     if (s.face === 'n') { g.position.set(s.x, 0, -3.0); }
-    if (s.face === 's') { g.position.set(s.x, 0, 3.0); g.rotation.y = Math.PI; frame.scale.y = 0.4; frame.position.y = 0.5; leaf.visible = false; glass.visible = false; knob.visible = false; sign.position.y = 1.9; lock.position.y = 1.2;
+    if (s.face === 's') { g.position.set(s.x, 0, 3.0); g.rotation.y = Math.PI; frame.scale.y = 0.4; frame.position.y = 0.5; leaf.visible = false; glass.visible = false; knob.visible = false;
+      sign.position.set(0, 1.85, -0.55); sign.rotation.set(0.35, Math.PI, 0);
       // 매점 차양
       const aw = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.8), lam(C.coral)); aw.position.set(0, 1.3, -0.2); g.add(aw);
       for (let i = 0; i < 4; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.82), lam(0xfff1d6)); st.position.set(-0.9 + i * 0.6, 1.31, -0.2); g.add(st); }
@@ -173,7 +215,7 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     if (s.face === 'w') { g.position.set(-20.0, 0, s.z); g.rotation.y = Math.PI / 2; }
     if (s.face === 'e') { g.position.set(20.0, 0, s.z); g.rotation.y = -Math.PI / 2; }
     scene.add(g);
-    doors[s.id] = { group: g, leafM, lock, sign };
+    doors[s.id] = { group: g, leafM, lock, sign, plaque };
   }
   // 진흙 발자국 (2번 조사 지점)
   const printM = lam(0x5a3a22);
@@ -185,11 +227,11 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
   }
   scene.add(prints);
   const sparkle = iconSprite('✨'); sparkle.position.set(-1.5, 0.9, -0.6); sparkle.scale.set(0.9, 0.9, 1); scene.add(sparkle);
-  const hallSign = labelSprite('2', '진흙 발자국', '#5a3a22'); hallSign.position.set(-1.5, 1.8, -0.6); hallSign.scale.set(2.2, 0.69, 1); scene.add(hallSign);
 
   // 플레이어와 히로
-  let player = makeAvatar(avatar); player.position.set(-17.5, 0, 0.5); scene.add(player);
-  const gecko = makeGecko(); gecko.position.set(-18.2, 0, 1.2); scene.add(gecko);
+  const AV = { girl: 'assets/chars/detective-girl.webp', boy: 'assets/chars/detective-boy.webp' };
+  let player = makeBillboard(AV[avatar] || AV.girl, 2.0); player.position.set(-17.5, 0, 0.5); scene.add(player);
+  const gecko = makeBillboard('assets/chars/hiro.webp', 1.15); gecko.position.set(-18.4, 0, 1.0); scene.add(gecko);
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 20), new THREE.MeshBasicMaterial({ color: C.gold, transparent: true, opacity: 0.8 }));
   marker.rotation.x = -Math.PI / 2; marker.position.y = 0.03; marker.visible = false; scene.add(marker);
 
@@ -219,17 +261,17 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     for (const s of SPOTS) {
       const d = doors[s.id]; if (!d) continue;
       const open = available(s.id);
-      d.lock.visible = !open || s.id === 'trophy';
+      d.plaque.draw(!open || s.id === 'trophy');
       d.leafM.emissive.setHex(0x000000);
     }
     const hallOn = stage >= 1;
-    sparkle.visible = hallOn; hallSign.visible = true;
+    sparkle.visible = hallOn;
     printM.color.setHex(hallOn ? 0x6b4226 : 0x4a3524);
     nearId = '__reset';
   }
   function setAvatar(kind) {
-    const p = player.position.clone(), r = player.rotation.y;
-    scene.remove(player); player = makeAvatar(kind); player.position.copy(p); player.rotation.y = r; scene.add(player);
+    const p = player.position.clone();
+    scene.remove(player); player = makeBillboard(AV[kind] || AV.girl, 2.0); player.position.copy(p); scene.add(player);
   }
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
@@ -244,6 +286,17 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     if (hit) { target = hit.point.clone(); target.x = clamp(target.x, -19.2, 19.2); target.z = clamp(target.z, -2.3, 2.3); marker.position.set(target.x, 0.03, target.z); marker.visible = true; }
   }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  // 걷기: 통통 튀고 좌우로 살짝 흔들려요. 숨쉬기처럼 가만히 있을 때도 살짝 움직여요.
+  function animate(obj, mag, wt, t) {
+    const u = obj.userData; if (!u.card) return;
+    const moving = mag > 0.05;
+    const hop = moving ? Math.abs(Math.sin(wt)) * 0.09 : 0;
+    const breathe = moving ? 0 : Math.sin(t / 420) * 0.012;
+    u.card.position.y = hop;
+    u.card.scale.set(u.w * u.face * (1 - breathe * 0.5), u.h * (1 + breathe), 1);
+    u.pivot.rotation.z = moving ? Math.sin(wt) * 0.05 : 0;
+    u.shadow.material.opacity = 0.3 - hop * 1.2;
+  }
 
   function tick(t) {
     if (!running) return;
@@ -261,19 +314,19 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     if (mag > 0.05) {
       player.position.x = clamp(player.position.x + mx * speed * dt, -19.2, 19.2);
       player.position.z = clamp(player.position.z + mz * speed * dt, -2.3, 2.3);
-      const want = Math.atan2(-mx, -mz);
-      let dr = want - player.rotation.y; while (dr > Math.PI) dr -= Math.PI * 2; while (dr < -Math.PI) dr += Math.PI * 2;
-      player.rotation.y += dr * Math.min(1, dt * 12);
+      if (Math.abs(mx) > 0.2) player.userData.face = mx < 0 ? -1 : 1;
       walkT += dt * 10 * mag; stepT += dt * mag;
       if (stepT > 0.34) { stepT = 0; onStep(); }
     } else { walkT *= 0.8; stepT = 0.3; }
-    const u = player.userData; const sw = Math.sin(walkT) * 0.5 * Math.min(1, mag + 0.001);
-    if (u.legL) { u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.body.position.y = 0.7 + Math.abs(Math.sin(walkT)) * 0.04; }
-    // 히로 따라오기
-    const behind = new THREE.Vector3(Math.sin(player.rotation.y) * 0.9 + 0.5, 0, Math.cos(player.rotation.y) * 0.9 + 0.3).add(player.position);
+    animate(player, mag, walkT, t);
+    // 히로 따라오기 (탐정 뒤쪽 옆에서)
+    const pf = player.userData.face;
+    const behind = new THREE.Vector3(player.position.x - pf * 0.95, 0, player.position.z + 0.35);
     const gd = behind.clone().sub(gecko.position); gd.y = 0;
-    if (gd.length() > 0.05) { gecko.position.addScaledVector(gd, Math.min(1, dt * 4)); gecko.rotation.y = Math.atan2(-gd.x, -gd.z); }
-    gecko.position.y = Math.abs(Math.sin(t / 120)) * 0.03 * Math.min(1, gd.length() * 2);
+    const gm = Math.min(1, gd.length() * 1.5);
+    if (gd.length() > 0.05) { gecko.position.addScaledVector(gd, Math.min(1, dt * 4)); if (Math.abs(gd.x) > 0.05) gecko.userData.face = gd.x < 0 ? -1 : 1; }
+    gecko.userData.walk = (gecko.userData.walk || 0) + dt * 12 * gm;
+    animate(gecko, gm, gecko.userData.walk, t);
     // 카메라
     const camTarget = new THREE.Vector3(player.position.x, 0.8, player.position.z - 0.6);
     const want = new THREE.Vector3(player.position.x, 7.6, player.position.z + 7.2);
@@ -292,6 +345,7 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
 
   window.addEventListener('resize', resize);
   setStage(0);
+  if (document.fonts && document.fonts.load) document.fonts.load('72px Jua').then(() => setStage(stage)).catch(() => {});
   return {
     start() { if (running) return; running = true; last = 0; resize(); nearId = '__reset'; raf = requestAnimationFrame(tick); },
     stop() { running = false; cancelAnimationFrame(raf); },

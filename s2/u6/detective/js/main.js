@@ -203,12 +203,27 @@ let world = null, worldPromise = null, near = null;
 function ensureWorld() {
   if (worldPromise) return worldPromise;
   worldPromise = import('./world.js').then(({ createWorld }) => {
-    world = createWorld($('world'), { avatar: S.avatar || 'girl', onNear: n => { near = n; renderAct(); }, onStep: () => sfx.step() });
+    world = createWorld($('world'), { avatar: S.avatar || 'girl', onNear: n => { near = n; renderAct(); renderArrive(); }, onStep: () => sfx.step() });
     world.setStage(S.stage);
     if (S.pos) world.setPos(S.pos.x, S.pos.z);
     return world;
   }).catch(err => { console.error(err); toast('3D 화면을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', 5000); throw err; });
   return worldPromise;
+}
+function renderArrive() {
+  const box = $('arrive');
+  if (!near || current !== 'scr-world') { box.classList.remove('on'); return; }
+  let img, no, name, sub, state, locked;
+  if (near.id === 'trophy') { img = A + 'art/room0-trophy.webp'; no = '출발한 곳'; name = '트로피실'; sub = '괴도가 잠가 버린 방'; state = '🔒 잠김'; locked = true; }
+  else {
+    const room = ROOMS[SPOT_ROOM[near.id]];
+    img = room.bg; no = near.id === 'hall' ? '2번 조사 지점' : `${room.no}번 방`; name = room.name; sub = room.sub;
+    locked = !near.open; state = locked ? '🔒 잠김' : (S.stage > room.stage ? '✅ 해결' : '🔓 열림');
+  }
+  $('arr-img').src = img; $('arr-no').textContent = no; $('arr-name').textContent = name; $('arr-sub').textContent = sub;
+  const st = $('arr-state'); st.textContent = state; st.classList.toggle('locked', locked);
+  box.classList.remove('on'); void box.offsetWidth; box.classList.add('on');
+  sfx.arrive();
 }
 function renderHud() {
   $('hud-obj').textContent = '🎯 ' + OBJECTIVES[Math.min(S.stage, OBJECTIVES.length - 1)];
