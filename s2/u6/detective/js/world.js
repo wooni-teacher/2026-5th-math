@@ -1,0 +1,305 @@
+// 3D 별관 복도 — 평면도 시안(맵) 기준 로우폴리 구성
+import * as THREE from 'three';
+
+const C = {
+  navy: 0x1f2f5a, teal: 0x3f7a6c, tealDark: 0x2f5e55, slate: 0x6a809a, cream: 0xf1e2c6,
+  gold: 0xf2c14e, coral: 0xee7a5f, wood: 0x9a5a34, woodDark: 0x6e3f24, floorA: 0x8b8aa6, floorB: 0x6f6f8c,
+};
+
+// 문·조사 지점 (x, z, 방향)
+export const SPOTS = [
+  { id: 'trophy',   room: null,       x: -19.4, z: 0,    face: 'w', label: '트로피실', no: '★' },
+  { id: 'gym',      room: 'gym',      x: -9,    z: -2.9, face: 'n', label: '체육 창고', no: '1' },
+  { id: 'hall',     room: 'hall',     x: -1.5,  z: 0,    face: 'floor', label: '진흙 발자국', no: '2' },
+  { id: 'art',      room: 'art',      x: 8,     z: -2.9, face: 'n', label: '미술실', no: '3' },
+  { id: 'store',    room: 'store',    x: 4,     z: 2.9,  face: 's', label: '매점', no: '4' },
+  { id: 'security', room: 'security', x: 19.4,  z: 0,    face: 'e', label: '경비실', no: '5' },
+];
+
+function lam(color, extra = {}) { return new THREE.MeshLambertMaterial({ color, ...extra }); }
+
+function labelSprite(no, text, bg = '#1f2f5a') {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160;
+  const g = cv.getContext('2d');
+  g.fillStyle = bg; roundRect(g, 6, 6, 500, 148, 40); g.fill();
+  g.strokeStyle = '#f2c14e'; g.lineWidth = 8; roundRect(g, 6, 6, 500, 148, 40); g.stroke();
+  g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(80, 80, 50, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1f2f5a'; g.font = 'bold 64px "Jua", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(no, 80, 84);
+  g.fillStyle = '#fff6e3'; g.font = 'bold 60px "Jua", sans-serif'; g.textAlign = 'left';
+  g.fillText(text, 150, 86);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  sp.scale.set(2.6, 0.81, 1); sp.renderOrder = 10;
+  return sp;
+}
+function iconSprite(char) {
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+  const g = cv.getContext('2d'); g.font = '96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(char, 64, 70);
+  const tex = new THREE.CanvasTexture(cv);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  sp.scale.set(0.7, 0.7, 1); sp.renderOrder = 11; return sp;
+}
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+function makeFloorTexture() {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+  const g = cv.getContext('2d');
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    g.fillStyle = (i + j) % 2 ? '#7d7c98' : '#6a6986'; g.fillRect(i * 64, j * 64, 64, 64);
+    g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(i * 64, j * 64, 64, 3);
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(20, 3);
+  t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function makeAvatar(kind) {
+  const g = new THREE.Group();
+  const coat = kind === 'boy' ? 0x3f6b66 : 0xd99a2b;
+  const pants = kind === 'boy' ? 0x6b4428 : 0x2f3a5c;
+  const hat = kind === 'boy' ? 0x355f5c : 0xb98a3c;
+  const legM = lam(pants);
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.18), legM); legL.position.set(-0.11, 0.21, 0);
+  const legR = legL.clone(); legR.position.x = 0.11;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.6, 8), lam(coat)); body.position.y = 0.7;
+  const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.26, 0.12), lam(0x6b3f22)); bag.position.set(0, 0.72, 0.3);
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), lam(0xf2cfb0)); head.position.y = 1.25;
+  const hair = new THREE.Mesh(new THREE.IcosahedronGeometry(0.31, 1), lam(0x2a1f1a)); hair.position.set(0, 1.27, 0.06); hair.scale.set(1, 0.95, 0.9);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.2, 8), lam(hat)); cap.position.y = 1.5;
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 8), lam(hat)); brim.position.set(0, 1.42, -0.08);
+  [legL, legR, body, bag, head, hair, cap, brim].forEach(m => g.add(m));
+  g.userData = { legL, legR, body };
+  return g;
+}
+function makeGecko() {
+  const g = new THREE.Group(); const m = lam(0xe8b93c); const s = lam(0xc98f2a);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.5), m); body.position.y = 0.12;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.22), m); head.position.set(0, 0.17, -0.33);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.55, 6), s); tail.rotation.x = Math.PI / 2; tail.position.set(0, 0.1, 0.5);
+  const eyeM = lam(0x2a1f1a);
+  const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), eyeM); e1.position.set(-0.1, 0.23, -0.4);
+  const e2 = e1.clone(); e2.position.x = 0.1;
+  [body, head, tail, e1, e2].forEach(x => g.add(x));
+  for (const [x, z] of [[-0.14, -0.15], [0.14, -0.15], [-0.14, 0.18], [0.14, 0.18]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), s); leg.position.set(x, 0.04, z); g.add(leg);
+  }
+  return g;
+}
+function plant() {
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.45, 6), lam(0xe8dccb)); pot.position.y = 0.22;
+  const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 0), lam(0x5f8a3a)); leaf.position.y = 0.85;
+  const leaf2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 0), lam(0x7aa045)); leaf2.position.set(0.15, 1.2, 0.05);
+  g.add(pot, leaf, leaf2); return g;
+}
+function bench() {
+  const g = new THREE.Group(); const m = lam(C.wood);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.45), m); seat.position.y = 0.45;
+  for (const x of [-0.75, 0.75]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.45, 0.4), lam(C.woodDark)); l.position.set(x, 0.22, 0); g.add(l); }
+  g.add(seat); return g;
+}
+
+export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep = () => {} } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x141c34);
+  scene.fog = new THREE.Fog(0x141c34, 14, 30);
+  const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 80);
+
+  scene.add(new THREE.HemisphereLight(0xc9d6ff, 0x3a2f4a, 0.9));
+  const dir = new THREE.DirectionalLight(0xffe2b0, 0.5); dir.position.set(4, 10, 6); scene.add(dir);
+
+  // 바닥·벽
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 6), new THREE.MeshLambertMaterial({ map: makeFloorTexture() }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const wallM = lam(C.cream), wainM = lam(C.teal);
+  // 북쪽 벽 (방 1, 3 문)
+  const north = new THREE.Mesh(new THREE.BoxGeometry(40, 3.4, 0.3), wallM); north.position.set(0, 1.7, -3.15); scene.add(north);
+  const northW = new THREE.Mesh(new THREE.BoxGeometry(40, 1.1, 0.34), wainM); northW.position.set(0, 0.55, -3.12); scene.add(northW);
+  // 남쪽 벽은 낮게 잘라 내부가 보이게 (평면도처럼)
+  const south = new THREE.Mesh(new THREE.BoxGeometry(40, 0.9, 0.3), wainM); south.position.set(0, 0.45, 3.15); scene.add(south);
+  const southTop = new THREE.Mesh(new THREE.BoxGeometry(40, 0.08, 0.4), lam(C.woodDark)); southTop.position.set(0, 0.92, 3.15); scene.add(southTop);
+  for (const x of [-20.15, 20.15]) {
+    const end = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.4, 6.6), wallM); end.position.set(x, 1.7, 0); scene.add(end);
+    const endW = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.1, 6.6), wainM); endW.position.set(x, 0.55, 0); scene.add(endW);
+  }
+  // 북쪽 벽 창문(밤하늘)과 게시판
+  const winM = new THREE.MeshBasicMaterial({ color: 0x23366e });
+  const frameM = lam(C.woodDark);
+  for (const x of [-15, -4, 3, 13]) {
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.2), winM); w.position.set(x, 2.1, -2.99); scene.add(w);
+    const f = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 0.1), frameM); f.position.set(x, 1.45, -2.97); scene.add(f);
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(0.12, 12), new THREE.MeshBasicMaterial({ color: 0xfff3c4 })); moon.position.set(x + 0.6, 2.4, -2.98); scene.add(moon);
+  }
+  for (const x of [-12.5, 11]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.08), lam(0xa0683e)); b.position.set(x, 1.9, -2.96); scene.add(b);
+    for (let i = 0; i < 3; i++) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.45), new THREE.MeshBasicMaterial({ color: [0xfff1d6, 0xffd98a, 0xf6b4a2][i] })); p.position.set(x - 0.5 + i * 0.5, 1.9 + (i % 2) * 0.1, -2.91); p.rotation.z = (i - 1) * 0.08; scene.add(p); }
+  }
+  // 천장 조명 (발광 갓 + 몇 개의 점광원)
+  for (const x of [-16, -8, 0, 8, 16]) {
+    const pl = new THREE.PointLight(0xffc874, 14, 9, 1.6); pl.position.set(x, 2.9, 0); scene.add(pl);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.6, 20), new THREE.MeshBasicMaterial({ color: 0xffd38a, transparent: true, opacity: 0.12 }));
+    pool.rotation.x = -Math.PI / 2; pool.position.set(x, 0.01, 0); scene.add(pool);
+  }
+  // 소품
+  [[-14, -2.6], [5.5, -2.6], [14.5, 2.5], [-6, 2.5]].forEach(([x, z]) => { const p = plant(); p.position.set(x, 0, z); scene.add(p); });
+  [[-3.5, -2.55, 0], [12, 2.6, Math.PI]].forEach(([x, z, r]) => { const b = bench(); b.position.set(x, 0, z); b.rotation.y = r; scene.add(b); });
+
+  // 문
+  const doors = {};
+  for (const s of SPOTS) {
+    if (s.face === 'floor') continue;
+    const g = new THREE.Group();
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.5, 0.2), lam(C.woodDark)); frame.position.y = 1.25;
+    const leafM = lam(s.id === 'trophy' ? 0x7a4a2c : C.tealDark, { emissive: 0x000000 });
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.3, 0.22), leafM); leaf.position.y = 1.15;
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), lam(C.gold)); knob.position.set(0.5, 1.1, 0.14);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.6), new THREE.MeshBasicMaterial({ color: 0xffc874 })); glass.position.set(0, 1.75, 0.12);
+    g.add(frame, leaf, knob, glass);
+    const sign = labelSprite(s.no, s.label); sign.position.set(0, 3.0, 0.3); g.add(sign);
+    const lock = iconSprite('🔒'); lock.position.set(0.95, 2.25, 0.4); g.add(lock);
+    if (s.face === 'n') { g.position.set(s.x, 0, -3.0); }
+    if (s.face === 's') { g.position.set(s.x, 0, 3.0); g.rotation.y = Math.PI; frame.scale.y = 0.4; frame.position.y = 0.5; leaf.visible = false; glass.visible = false; knob.visible = false; sign.position.y = 1.9; lock.position.y = 1.2;
+      // 매점 차양
+      const aw = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.8), lam(C.coral)); aw.position.set(0, 1.3, -0.2); g.add(aw);
+      for (let i = 0; i < 4; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.82), lam(0xfff1d6)); st.position.set(-0.9 + i * 0.6, 1.31, -0.2); g.add(st); }
+    }
+    if (s.face === 'w') { g.position.set(-20.0, 0, s.z); g.rotation.y = Math.PI / 2; }
+    if (s.face === 'e') { g.position.set(20.0, 0, s.z); g.rotation.y = -Math.PI / 2; }
+    scene.add(g);
+    doors[s.id] = { group: g, leafM, lock, sign };
+  }
+  // 진흙 발자국 (2번 조사 지점)
+  const printM = lam(0x5a3a22);
+  const prints = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const p = new THREE.Mesh(new THREE.CircleGeometry(0.16, 8), printM);
+    p.scale.set(0.7, 1.4, 1); p.rotation.x = -Math.PI / 2; p.rotation.z = Math.PI / 2;
+    p.position.set(-6.5 + i * 1.5, 0.02, (i % 2 ? 0.25 : -0.25) - 0.6); prints.add(p);
+  }
+  scene.add(prints);
+  const sparkle = iconSprite('✨'); sparkle.position.set(-1.5, 0.9, -0.6); sparkle.scale.set(0.9, 0.9, 1); scene.add(sparkle);
+  const hallSign = labelSprite('2', '진흙 발자국', '#5a3a22'); hallSign.position.set(-1.5, 1.8, -0.6); hallSign.scale.set(2.2, 0.69, 1); scene.add(hallSign);
+
+  // 플레이어와 히로
+  let player = makeAvatar(avatar); player.position.set(-17.5, 0, 0.5); scene.add(player);
+  const gecko = makeGecko(); gecko.position.set(-18.2, 0, 1.2); scene.add(gecko);
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 20), new THREE.MeshBasicMaterial({ color: C.gold, transparent: true, opacity: 0.8 }));
+  marker.rotation.x = -Math.PI / 2; marker.position.y = 0.03; marker.visible = false; scene.add(marker);
+
+  // 상태
+  let stage = 0, running = false, raf = 0, last = 0, walkT = 0, stepT = 0;
+  const input = { x: 0, z: 0 };
+  let target = null, nearId = null;
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+
+  function available(id) {
+    if (id === 'gym') return stage >= 0;
+    if (id === 'hall') return stage >= 1;
+    if (id === 'art') return stage >= 2;
+    if (id === 'store') return stage >= 3;
+    if (id === 'security') return stage >= 4;
+    return false;
+  }
+  function spotPos(s) {
+    if (s.face === 'n') return new THREE.Vector3(s.x, 0, -2.2);
+    if (s.face === 's') return new THREE.Vector3(s.x, 0, 2.2);
+    if (s.face === 'w') return new THREE.Vector3(-18.9, 0, 0);
+    if (s.face === 'e') return new THREE.Vector3(18.9, 0, 0);
+    return new THREE.Vector3(s.x, 0, -0.6);
+  }
+  function setStage(n) {
+    stage = n;
+    for (const s of SPOTS) {
+      const d = doors[s.id]; if (!d) continue;
+      const open = available(s.id);
+      d.lock.visible = !open || s.id === 'trophy';
+      d.leafM.emissive.setHex(0x000000);
+    }
+    const hallOn = stage >= 1;
+    sparkle.visible = hallOn; hallSign.visible = true;
+    printM.color.setHex(hallOn ? 0x6b4226 : 0x4a3524);
+    nearId = '__reset';
+  }
+  function setAvatar(kind) {
+    const p = player.position.clone(), r = player.rotation.y;
+    scene.remove(player); player = makeAvatar(kind); player.position.copy(p); player.rotation.y = r; scene.add(player);
+  }
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    camera.fov = w / h < 1 ? 62 : 48; camera.updateProjectionMatrix();
+  }
+  function tapAt(clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObject(floor)[0];
+    if (hit) { target = hit.point.clone(); target.x = clamp(target.x, -19.2, 19.2); target.z = clamp(target.z, -2.3, 2.3); marker.position.set(target.x, 0.03, target.z); marker.visible = true; }
+  }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  function tick(t) {
+    if (!running) return;
+    raf = requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
+    // 이동
+    let mx = input.x, mz = input.z;
+    if (Math.hypot(mx, mz) > 0.15) { target = null; marker.visible = false; }
+    else if (target) {
+      const dx = target.x - player.position.x, dz = target.z - player.position.z, d = Math.hypot(dx, dz);
+      if (d < 0.15) { target = null; marker.visible = false; mx = mz = 0; } else { mx = dx / d; mz = dz / d; }
+    } else { mx = mz = 0; }
+    const mag = Math.min(1, Math.hypot(mx, mz));
+    const speed = 4.2;
+    if (mag > 0.05) {
+      player.position.x = clamp(player.position.x + mx * speed * dt, -19.2, 19.2);
+      player.position.z = clamp(player.position.z + mz * speed * dt, -2.3, 2.3);
+      const want = Math.atan2(-mx, -mz);
+      let dr = want - player.rotation.y; while (dr > Math.PI) dr -= Math.PI * 2; while (dr < -Math.PI) dr += Math.PI * 2;
+      player.rotation.y += dr * Math.min(1, dt * 12);
+      walkT += dt * 10 * mag; stepT += dt * mag;
+      if (stepT > 0.34) { stepT = 0; onStep(); }
+    } else { walkT *= 0.8; stepT = 0.3; }
+    const u = player.userData; const sw = Math.sin(walkT) * 0.5 * Math.min(1, mag + 0.001);
+    if (u.legL) { u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.body.position.y = 0.7 + Math.abs(Math.sin(walkT)) * 0.04; }
+    // 히로 따라오기
+    const behind = new THREE.Vector3(Math.sin(player.rotation.y) * 0.9 + 0.5, 0, Math.cos(player.rotation.y) * 0.9 + 0.3).add(player.position);
+    const gd = behind.clone().sub(gecko.position); gd.y = 0;
+    if (gd.length() > 0.05) { gecko.position.addScaledVector(gd, Math.min(1, dt * 4)); gecko.rotation.y = Math.atan2(-gd.x, -gd.z); }
+    gecko.position.y = Math.abs(Math.sin(t / 120)) * 0.03 * Math.min(1, gd.length() * 2);
+    // 카메라
+    const camTarget = new THREE.Vector3(player.position.x, 0.8, player.position.z - 0.6);
+    const want = new THREE.Vector3(player.position.x, 7.6, player.position.z + 7.2);
+    camera.position.lerp(want, Math.min(1, dt * 4)); camera.lookAt(camTarget);
+    // 반짝임
+    const pulse = 0.5 + 0.5 * Math.sin(t / 300);
+    sparkle.position.y = 0.9 + pulse * 0.15; marker.material.opacity = 0.4 + pulse * 0.5;
+    // 가까운 지점
+    let best = null, bd = 2.0;
+    for (const s of SPOTS) { const d = spotPos(s).distanceTo(player.position); if (d < bd) { bd = d; best = s; } }
+    for (const s of SPOTS) { const d = doors[s.id]; if (d) d.leafM.emissive.setHex(available(s.id) ? (best === s ? 0x3a3010 : Math.round(pulse * 0x18) * 0x010100) : 0); }
+    const id = best ? best.id : null;
+    if (id !== nearId) { nearId = id; onNear(best ? { ...best, open: available(best.id) } : null); }
+    renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', resize);
+  setStage(0);
+  return {
+    start() { if (running) return; running = true; last = 0; resize(); nearId = '__reset'; raf = requestAnimationFrame(tick); },
+    stop() { running = false; cancelAnimationFrame(raf); },
+    setStage, setAvatar, resize,
+    setInput(x, z) { input.x = x; input.z = z; },
+    tap: tapAt,
+    placeAt(id) { const s = SPOTS.find(q => q.id === id); if (!s) return; const p = spotPos(s); player.position.set(clamp(p.x, -18.6, 18.6), 0, clamp(p.z * 0.7, -1.8, 1.8)); gecko.position.set(player.position.x + 0.6, 0, player.position.z + 0.6); camera.position.set(player.position.x, 7.6, player.position.z + 7.2); target = null; marker.visible = false; },
+    getPos() { return { x: player.position.x, z: player.position.z }; },
+    setPos(x, z) { player.position.set(x, 0, z); gecko.position.set(x + 0.6, 0, z + 0.6); camera.position.set(x, 7.6, z + 7.2); },
+  };
+}
