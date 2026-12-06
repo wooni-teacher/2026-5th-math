@@ -27,7 +27,7 @@ export const OPEN_AT = { prep: 0, art: 1, gym: 2, science: 3, control: 4, exit: 
 export const PROLOGUE = [
   { bg: A + 'art/cover.webp', lines: [
     { who: 'narr', text: '"불꽃은 딱 한 번 터진다. 그 한 번으로 별을 띄울 수 있을까?"' },
-    { who: 'narr', text: '반월 마을 별빛 축제의 마지막 순서는 학교 운동장에 별 모양 불꽃을 띄우는 일이에요.' },
+    { who: 'narr', text: '우리 마을 별빛 축제의 마지막 순서는 학교 운동장에 별 모양 불꽃을 띄우는 일이에요.' },
     { who: 'narr', text: '그런데 개막 직전, 불꽃 장치를 조종하는 태블릿에 모르는 사람이 남긴 쪽지가 나타나요.' },
     { letter: '오늘 밤 별을 보고 싶다면 별관으로 와.\n마지막 불꽃은 회전판이 고를 거야.\n\n별이 나올지, 달이 나올지, 구름이 나올지는 네가 알아내 봐!\n\n— 괴도 울퉁불퉁' },
   ]},
