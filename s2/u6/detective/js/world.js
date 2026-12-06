@@ -124,20 +124,62 @@ function pieceGeo(u0, u1, v0, v1, x0, x1, y0, y1) {
   pos.needsUpdate = uv.needsUpdate = true; geo.computeBoundingSphere();
   return geo;
 }
+// 그림의 테두리에서 안쪽으로 볼록하게 솟은 높이를 계산해 '노멀 맵'을 만들어요.
+// 조명이 닿는 방향에 따라 가장자리가 어두워지고 가운데가 밝아져서 펠트 인형처럼 통통한 부피감이 생겨요.
+function makeNormalMap(img) {
+  const w = img.width, h = img.height;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+  const src = g.getImageData(0, 0, w, h).data;
+  const a = new Float32Array(w * h), lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) { a[i] = src[i * 4 + 3] / 255; lum[i] = (src[i * 4] * 0.3 + src[i * 4 + 1] * 0.59 + src[i * 4 + 2] * 0.11) / 255; }
+  const blur = (arr, r) => {
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) { let acc = 0; for (let x = -r; x <= r; x++) acc += arr[y * w + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) { tmp[y * w + x] = acc / (2 * r + 1); acc += arr[y * w + Math.min(w - 1, x + r + 1)] - arr[y * w + Math.max(0, x - r)]; } }
+    for (let x = 0; x < w; x++) { let acc = 0; for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) { out[y * w + x] = acc / (2 * r + 1); acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]; } }
+    return out;
+  };
+  let hgt = blur(blur(a, 9), 9);
+  const fine = blur(lum, 1);
+  const out = g.createImageData(w, h), d = out.data, S = 5.0, F = 1.2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, xl = y * w + Math.max(0, x - 1), xr = y * w + Math.min(w - 1, x + 1), yu = Math.max(0, y - 1) * w + x, yd = Math.min(h - 1, y + 1) * w + x;
+    const hz = v => Math.sqrt(Math.max(0, v));   // 둥근 단면
+    let nx = (hz(hgt[xl]) - hz(hgt[xr])) * S + (fine[xl] - fine[xr]) * F;
+    let ny = (hz(hgt[yd]) - hz(hgt[yu])) * S + (fine[yd] - fine[yu]) * F;
+    const l = Math.hypot(nx, ny, 1); nx /= l; ny /= l; const nz = 1 / l;
+    d[i * 4] = (nx * 0.5 + 0.5) * 255; d[i * 4 + 1] = (ny * 0.5 + 0.5) * 255; d[i * 4 + 2] = (nz * 0.5 + 0.5) * 255; d[i * 4 + 3] = 255;
+  }
+  g.putImageData(out, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; return t;
+}
+let shadowTex = null;
+function softShadow() {
+  if (shadowTex) return shadowTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); shadowTex = new THREE.CanvasTexture(cv); return shadowTex;
+}
+// 카메라가 내려다보는 각도와 같게 세워서, 그림이 비스듬히 납작해 보이지 않게 해요
+const CAM_PITCH = Math.atan2(6.8, 7.8);
+
 function makeBillboard(kind) {
   const cfg = PUPPETS[kind] || PUPPETS.girl; const H = cfg.height;
   const g = new THREE.Group();
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; shadow.scale.set(1, 0.45, 1); g.add(shadow);
-  const pivot = new THREE.Group(); pivot.rotation.x = -0.45; g.add(pivot);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: softShadow(), transparent: true, opacity: 0.7, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; shadow.scale.set(1, 0.5, 1); g.add(shadow);
+  const pivot = new THREE.Group(); pivot.rotation.x = -CAM_PITCH; g.add(pivot);
   const flip = new THREE.Group(); pivot.add(flip);
-  const mk = c => new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.06, side: THREE.DoubleSide, color: c });
+  const mk = c => new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.06, side: THREE.FrontSide, color: c, roughness: 0.92, metalness: 0,
+    emissive: 0xffffff, emissiveIntensity: 0.38, normalScale: new THREE.Vector2(1, 1) });
   const upper = new THREE.Mesh(new THREE.BufferGeometry(), mk(0xfff1dc)); upper.renderOrder = 3;
   const legA = new THREE.Mesh(new THREE.BufferGeometry(), mk(0xfff1dc)); legA.renderOrder = 2;
   const legB = new THREE.Mesh(new THREE.BufferGeometry(), mk(0xfff1dc)); legB.renderOrder = 1;
   flip.add(legB, legA, upper); flip.visible = false;
   const u = { pivot, flip, shadow, upper, legA, legB, cfg, H, W: H * 0.5, hip: 0, mode: 'pair',
-    tex: {}, shown: null, face: 1, shownFace: 1, want: 'front', turn: 0 };
+    tex: {}, nrm: {}, hop: 0, shown: null, face: 1, shownFace: 1, want: 'front', turn: 0 };
   g.userData = u;
   function build(view) {
     const tex = u.tex[view], vc = cfg.views[view];
@@ -158,14 +200,15 @@ function makeBillboard(kind) {
     }
     legA.position.set(0, u.hip, 0); legB.position.set(0, u.hip, -0.002);
     legA.rotation.z = legB.rotation.z = 0;
-    for (const m of [upper, legA, legB]) { m.material.map = tex; m.material.needsUpdate = true; }
-    shadow.scale.set(Math.max(0.6, W * 0.9), 0.4, 1);
+    for (const m of [upper, legA, legB]) { m.material.map = tex; m.material.emissiveMap = tex; m.material.normalMap = u.nrm[view] || null; m.material.needsUpdate = true; }
+    shadow.scale.set(Math.max(0.7, W * 1.0), 0.42, 1);
     flip.visible = true;
   }
   u.has = v => !!u.tex[v];
   u.apply = (view, face) => { if (u.shown !== view) { u.shown = view; build(view); } u.shownFace = face; };
   Object.keys(cfg.views).forEach(v => loader.load(cfg.base + (v === 'front' ? '' : '-' + v) + '.webp', tex => {
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; u.tex[v] = tex;
+    try { u.nrm[v] = makeNormalMap(tex.image); } catch (e) {}
     if (v === 'front' && !u.shown) u.apply('front', 1);
   }, undefined, () => {}));
   return g;
@@ -200,7 +243,8 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
   const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 80);
 
   scene.add(new THREE.HemisphereLight(0xc9d6ff, 0x3a2f4a, 0.9));
-  const dir = new THREE.DirectionalLight(0xffe2b0, 0.5); dir.position.set(4, 10, 6); scene.add(dir);
+  const dir = new THREE.DirectionalLight(0xffe2b0, 1.1); dir.position.set(-5, 8, 9); scene.add(dir);
+  const rim = new THREE.DirectionalLight(0x9fb8ff, 0.6); rim.position.set(6, 4, -8); scene.add(rim);
 
   // 바닥·벽
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 6), new THREE.MeshLambertMaterial({ map: makeFloorTexture() }));
@@ -329,7 +373,7 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObject(floor)[0];
-    if (hit) { target = hit.point.clone(); target.x = clamp(target.x, -19.2, 19.2); target.z = clamp(target.z, -1.9, 2.3); marker.position.set(target.x, 0.03, target.z); marker.visible = true; }
+    if (hit) { target = hit.point.clone(); target.x = clamp(target.x, -19.2, 19.2); target.z = clamp(target.z, -1.55, 2.3); marker.position.set(target.x, 0.03, target.z); marker.visible = true; }
   }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   // 걷기: 통통 튀고 좌우로 살짝 흔들려요. 숨쉬기처럼 가만히 있을 때도 살짝 움직여요.
@@ -345,34 +389,36 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     // 보여 줄 그림 정하기 (그림이 없으면 앞모습을 좌우로 돌려 써요)
     let view = u.has(u.want) ? u.want : 'front';
     let face = (view === 'side' || (view === 'front' && u.want === 'side')) ? u.face : 1;
-    // 몸 돌리기: 지금 모습과 다르면 0.18초 동안 납작해졌다가 새 모습으로 펴져요
-    if ((view !== u.shown || face !== u.shownFace) && u.turn === 0) { u.turn = 0.0001; u.next = [view, face]; }
-    let sx = u.shownFace;
-    if (u.turn > 0) {
-      u.turn += dt / 0.18;
-      if (u.turn >= 0.5 && u.next) { u.apply(u.next[0], u.next[1]); u.next = null; }
-      sx = u.shownFace * Math.abs(Math.cos(Math.min(1, u.turn) * Math.PI));
-      if (u.turn >= 1) { u.turn = 0; sx = u.shownFace; }
-    }
-    u.flip.scale.x = Math.max(0.04, Math.abs(sx)) * Math.sign(sx || 1);
+    // 몸 돌리기: 그림이 납작해지지 않고, 살짝 뛰어오르며 몸을 돌려요
+    if (view !== u.shown || face !== u.shownFace) { u.apply(view, face); u.hop = 1; }
+    u.flip.scale.x = u.shownFace;
+    let hopY = 0, squash = 1;
+    if (u.hop > 0) { u.hop = Math.max(0, u.hop - dt / 0.22); const k = Math.sin((1 - u.hop) * Math.PI); hopY = k * 0.1 * u.H; squash = 1 + k * 0.05; }
     const moving = mag > 0.05, H = u.H, sw = Math.sin(wt);
     if (moving && u.mode === 'scissor') {
       u.legA.rotation.z = sw * 0.32; u.legB.rotation.z = -sw * 0.32;
       u.legA.position.y = u.legB.position.y = u.hip;
       u.legA.scale.y = u.legB.scale.y = 1;
       u.upper.position.y = Math.abs(Math.cos(wt)) * 0.03 * H;
+      u.upper.scale.y = 1 + Math.cos(wt * 2) * 0.015;
     } else if (moving) {
       u.legA.position.y = u.hip + Math.max(0, sw) * 0.055 * H;
       u.legB.position.y = u.hip + Math.max(0, -sw) * 0.055 * H;
       u.legA.rotation.z = u.legB.rotation.z = 0;
       u.legA.scale.y = 1 - Math.max(0, sw) * 0.1; u.legB.scale.y = 1 - Math.max(0, -sw) * 0.1;
       u.upper.position.y = Math.abs(Math.cos(wt)) * 0.022 * H;
+      u.upper.scale.y = 1 + Math.cos(wt * 2) * 0.015;
     } else {
       u.legA.position.y = u.legB.position.y = u.hip;
       u.legA.rotation.z *= 0.7; u.legB.rotation.z *= 0.7; u.legA.scale.y = u.legB.scale.y = 1;
-      u.upper.position.y *= 0.7;
+      u.upper.position.y *= 0.7; u.upper.scale.y = 1 + Math.sin(t / 450) * 0.01;
     }
-    u.shadow.material.opacity = 0.3;
+    // 걷는 방향으로 몸을 살짝 기울이고, 점프·착지 때 눌렸다 펴져요
+    const lean = moving && u.shown === 'side' ? -u.shownFace * 0.06 : 0;
+    u.flip.rotation.z += (lean - u.flip.rotation.z) * Math.min(1, dt * 10);
+    u.flip.position.y = hopY; u.flip.scale.y = 1 / squash; u.flip.scale.x = u.shownFace * squash;
+    u.shadow.material.opacity = 0.7 - hopY * 1.5;
+    const ss = 1 - hopY * 0.8; u.shadow.scale.set(Math.max(0.7, u.W) * ss, 0.42 * ss, 1);
   }
 
   function tick(t) {
@@ -390,7 +436,7 @@ export function createWorld(canvas, { avatar = 'girl', onNear = () => {}, onStep
     const speed = 4.2;
     if (mag > 0.05) {
       player.position.x = clamp(player.position.x + mx * speed * dt, -19.2, 19.2);
-      player.position.z = clamp(player.position.z + mz * speed * dt, -1.9, 2.3);
+      player.position.z = clamp(player.position.z + mz * speed * dt, -1.55, 2.3);
       wantView(player.userData, mx, mz);
       walkT += dt * 10 * mag; stepT += dt * mag;
       if (stepT > 0.34) { stepT = 0; onStep(); }
