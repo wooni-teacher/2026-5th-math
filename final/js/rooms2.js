@@ -1,5 +1,5 @@
 // 2층 2학기관 여섯 방
-import { Frac, fr, frF, gcd } from './math.js?v=4';
+import { Frac, fr, frF, gcd } from './math.js?v=5';
 
 const N = 0, E = 1, S = 2, W = 3;
 const big = s => `<b class="num">${s}</b>`;

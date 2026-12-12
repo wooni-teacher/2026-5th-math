@@ -1,6 +1,6 @@
-import { ROOMS } from './rooms.js?v=4';
-import { ROOMS2 } from './rooms2.js?v=4';
-import { seeded, fr } from './math.js?v=4';
+import { ROOMS } from './rooms.js?v=5';
+import { ROOMS2 } from './rooms2.js?v=5';
+import { seeded, fr } from './math.js?v=5';
 import { sfx, unlockAudio } from '../../s2/u6/detective/js/audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -135,7 +135,7 @@ async function hall(placeId) {
   const floorDone = () => FLOOR[S.floor || 1].every(r => S.done.includes(r.id));
   try {
     if (!hallW || hallAv !== S.avatar) {
-      const { createHall } = await import('./hall.js?v=4');
+      const { createHall } = await import('./hall.js?v=5');
       hallW = createHall(hallCanvas, {
         avatar: S.avatar || 'girl', floor: f, isDone: id => S.done.includes(id), allDone: () => (S.floor === 2 ? S.done.length === ALL.length : floorDone()),
         onNear: s => { hallNear = s; renderAct(); }, onStep: () => sfx.step?.(), debug: null,
@@ -172,7 +172,7 @@ function renderAct() {
   }
   const r = ALL.find(x => x.id === s.id), d = S.done.includes(r.id);
   b.className = 'act';
-  b.innerHTML = `${r.icon} ${r.id} ${r.name} ${d ? '· 열림 ✓' : '들어가기'}`;
+  b.innerHTML = `${r.icon} ${r.name} ${d ? '· 열림 ✓' : '들어가기'}`;
   b.onclick = () => { saveHallPos(); hallStop(); sfx.door?.(); enter(r); };
 }
 function saveHallPos() { if (hallW) { S.hallPos = { ...hallW.getPos(), f: S.floor || 1 }; save(); } }
@@ -205,7 +205,7 @@ function mapPop() {
   const f = S.floor || 1, rs = FLOOR[f];
   const p = document.createElement('div'); p.className = 'pop';
   p.innerHTML = `<div class="pop-card wide map-card"><p class="pop-title">${FNAME[f]} 지도</p>
-    <div class="map-img"><img src="img/map${f}.webp" alt="">${rs.map((r, i) => { const pin = Object.values(MAP_PIN)[i], d = S.done.includes(r.id); return `<span class="pin ${d ? 'ok' : ''}" style="left:${pin[0]}%;top:${pin[1]}%">${d ? '✓' : r.id}</span>`; }).join('')}</div>
+    <div class="map-img"><img src="img/map${f}.webp" alt="">${rs.map((r, i) => { const pin = Object.values(MAP_PIN)[i], d = S.done.includes(r.id); return `<span class="pin ${d ? 'ok' : ''}" style="left:${pin[0]}%;top:${pin[1]}%">${d ? '✓' : r.icon}</span>`; }).join('')}</div>
     <button class="btn gold" id="ok">닫기</button></div>`;
   app.appendChild(p); $('#ok', p).onclick = () => p.remove();
 }
@@ -220,7 +220,7 @@ function map() {
     <div class="map-grid">${rs.map((r, i) => {
       const d = S.done.includes(r.id);
       return `<button class="room-card ${d ? 'done' : ''}" data-i="${i}" style="background-image:url(img/r${r.id}.webp)">
-        <span class="rc-tag">${r.id}</span><span class="rc-name">${r.icon} ${r.name}</span><span class="rc-unit">${r.unit}</span>${d ? '<span class="rc-ok">열림 ✓</span>' : ''}</button>`;
+        <span class="rc-name">${r.icon} ${r.name}</span><span class="rc-unit">${r.unit}</span>${d ? '<span class="rc-ok">열림 ✓</span>' : ''}</button>`;
     }).join('')}</div>
     <div class="map-foot">${all ? `<button class="btn gold big" id="fin">${f === 1 ? '2층 계단 문 열기 →' : '옥상 문 열기 →'}</button>` : `<span>여섯 방을 모두 열면 ${f === 1 ? '2층 계단' : '옥상'} 문이 열려요.</span>`}${f === 2 ? ' <button class="btn ghost sm" id="dn">1층으로 ↓</button>' : ''}</div>`;
   app.querySelectorAll('.room-card').forEach(b => b.onclick = () => { sfx.door?.(); enter(rs[+b.dataset.i]); });
@@ -239,7 +239,7 @@ function drawRoom(dir = 0) {
     <button class="hud nav-l" aria-label="왼쪽 벽"><img src="img/ui-left.webp" alt=""></button><button class="hud nav-r" aria-label="오른쪽 벽"><img src="img/ui-right.webp" alt=""></button>
     <button class="hud hud-nb" aria-label="수첩"><img src="img/ui-note.webp" alt=""></button><button class="hud hud-hint" aria-label="히로 힌트"><img src="img/ui-hiro.webp" alt=""></button>
     <div class="slots">${[0, 1, 2, 3, 4, 5].map(i => { const it = S.items[i]; return `<div class="slot">${it ? `<span title="${ITEMS[it][1]}">${ITEMS[it][0]}</span>` : ''}</div>`; }).join('')}</div>
-    <div class="room-head"><button class="btn ghost sm" id="out">← 복도</button><b>${r.id} ${r.name}</b><span>${WALLS[wall]}</span></div>
+    <div class="room-head"><button class="btn ghost sm" id="out">← 복도</button><b>${r.name}</b><span>${WALLS[wall]}</span></div>
     ${S.num === 0 ? `<div class="ans">정답: ${r.answer(v, V)}</div>` : ''}`;
   const w = $('.wall', app);
   for (const sp of spots.filter(s => s.wall === wall)) {
@@ -406,7 +406,7 @@ function notebook() {
   sfx.page?.();
   const p = document.createElement('div'); p.className = 'pop';
   const body = ALL.filter(r => S.facts[r.id]?.length || S.done.includes(r.id)).map(r =>
-    `<div class="nb-room"><b>${r.id} ${r.name}</b>${(S.facts[r.id] || []).map(f => `<p>· ${f}</p>`).join('')}${S.done.includes(r.id) ? `<p class="nb-clue">${r.clue.img ? `<img class="ic" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon} ${r.clue.title}</p>` : ''}</div>`).join('');
+    `<div class="nb-room"><b>${r.icon} ${r.name}</b>${(S.facts[r.id] || []).map(f => `<p>· ${f}</p>`).join('')}${S.done.includes(r.id) ? `<p class="nb-clue">${r.clue.img ? `<img class="ic" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon} ${r.clue.title}</p>` : ''}</div>`).join('');
   p.innerHTML = `<div class="pop-card wide"><p class="pop-title">📒 탐정 수첩</p><div class="nb">${body || '<p>아직 적은 단서가 없어요. 방을 둘러보며 물건을 탭해 봐요.</p>'}</div>
     <div class="nb-items">${S.items.map(i => `<span>${ITEMS[i][0]} ${ITEMS[i][1]}</span>`).join('')}</div><button class="btn gold" id="ok">닫기</button></div>`;
   app.appendChild(p);
@@ -448,7 +448,7 @@ function suspects() {
 function evidence(sid) {
   const sus = SUSPECTS.find(c => c.id === sid), pick = new Set();
   roofScene('E1-vault', `<div class="roof-panel"><div class="ev-head"><img src="img/end/${sus.img}.webp" alt=""><div><p class="pop-title">${sus.name}을(를) 지목했어요</p><p class="sub">그렇게 생각한 증거 카드 3장을 골라요.</p></div></div>
-    <div class="evs">${ALL.map(r => `<button class="ev" data-id="${r.id}"><img src="img/ic/${r.clue.img}.webp" alt=""><b>${r.clue.title}</b><small>${r.id} ${r.name}</small></button>`).join('')}</div>
+    <div class="evs">${ALL.map(r => `<button class="ev" data-id="${r.id}"><img src="img/ic/${r.clue.img}.webp" alt=""><b>${r.clue.title}</b><small>${r.name}</small></button>`).join('')}</div>
     <p class="msg"></p><div class="row"><button class="btn ghost" id="re">← 다시 지목</button><button class="btn gold" id="sub" disabled>증거 내기 (0/3)</button></div></div>`, 'dim');
   const msg = $('.msg', app), sub = $('#sub');
   app.querySelectorAll('.ev').forEach(b => b.onclick = () => {
@@ -517,7 +517,7 @@ async function reveal() {
     sfx.page?.(); $('#nx').onclick = next;
   };
   try {
-    const { createGoreuni } = await import('./roof.js?v=4');
+    const { createGoreuni } = await import('./roof.js?v=5');
     g = createGoreuni($('.goreuni-cv'), { onArrive: () => { sfx.event?.(); setTimeout(next, 900); }, onStep: () => sfx.step?.() });
     g.start(); setTimeout(() => g.walk(), 700);
     setTimeout(() => { if (i === 0) next(); }, 9000);   // 모델이 늦게 뜨는 기기도 이야기는 이어져요
