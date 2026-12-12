@@ -48,32 +48,54 @@ const addItem = it => { if (it && !S.items.includes(it)) { S.items.push(it); sfx
 const elapsed = () => Math.floor(((S.endAt || Date.now()) - S.t0) / 1000) + S.hints * (S.level ? 120 : 0);
 const mmss = s => `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`;
 
-// ── 시작 화면
+// ── 시작 화면 (C1 표지)
 function title() {
+  room = null; hallStop();
+  app.className = 'scr-cover';
+  app.innerHTML = `<img class="cover" src="img/cover.webp" alt="밤의 학교 옥상 금고와 괴도">
+    <div class="cover-title"><p class="kicker">탐정 사무소 시리즈 완결편</p><h1>괴도의 졸업 시험</h1></div>
+    <button class="btn gold big start" id="start">START</button><p class="cover-ver">1층 테스트판</p>`;
+  $('#start').onclick = () => { unlockAudio(); sfx.whoosh?.(); pickNum(); };
+}
+function pickNum() {
   app.className = 'scr-title';
   app.innerHTML = `<div class="title-bg"></div><div class="title-box">
-    <p class="kicker">탐정 사무소 시리즈 완결편 · 1층 테스트판</p>
-    <h1>괴도의 졸업 시험</h1>
-    <p class="sub">번호를 고르세요</p>
+    <p class="kicker">탐정 사무소에 오신 걸 환영해요</p><h2>번호를 고르세요</h2>
     <div class="nums">${Array.from({ length: 15 }, (_, i) => `<button class="numb" data-n="${i + 1}">${i + 1}</button>`).join('')}
-      <button class="numb teacher" data-n="0">선생님<br>테스트</button></div></div>`;
-  app.querySelectorAll('.numb').forEach(b => b.onclick = () => { unlockAudio(); sfx.tap?.(); pickLevel(+b.dataset.n); });
+      <button class="numb teacher" data-n="0">선생님<br>테스트</button></div>
+    <button class="btn ghost" id="back">← 처음으로</button></div>`;
+  app.querySelectorAll('.numb').forEach(b => b.onclick = () => { sfx.tap?.(); pickLevel(+b.dataset.n); });
+  $('#back').onclick = title;
 }
+// C2 난이도 선택: 책상 위 배지 세 개를 탭해요
+const BADGE_BOX = [[15.6, 37, 16, 33], [37.8, 31, 20.4, 40], [63, 25, 26.4, 47]];
 function pickLevel(num) {
-  app.innerHTML = `<div class="title-bg"></div><div class="title-box">
-    <p class="kicker">${num ? num + '번 탐정' : '선생님 테스트 계정 (정답이 보여요)'}</p><h2>난이도를 골라요</h2>
-    <div class="levels">${LEVELS.map((l, i) => `<button class="lvl" data-l="${i}"><span class="li">${l.icon}</span><b>${l.name}</b><small>${l.desc}</small></button>`).join('')}</div>
-    <button class="btn ghost" id="back">← 번호 다시 고르기</button></div>`;
-  app.querySelector('#back').onclick = title;
-  app.querySelectorAll('.lvl').forEach(b => b.onclick = () => {
+  app.className = 'scr-level';
+  app.innerHTML = `<img class="full" src="img/level.webp" alt="">
+    <div class="level-head"><p class="kicker">${num ? num + '번 탐정' : '선생님 테스트 계정 (정답이 보여요)'}</p><h2>난이도 배지를 골라요</h2></div>
+    ${LEVELS.map((l, i) => `<button class="badge-hit" data-l="${i}" style="left:${BADGE_BOX[i][0]}%;top:${BADGE_BOX[i][1]}%;width:${BADGE_BOX[i][2]}%;height:${BADGE_BOX[i][3]}%"></button>
+      <div class="badge-cap" style="left:${BADGE_BOX[i][0] + BADGE_BOX[i][2] / 2}%"><b>${l.name}</b><small>${l.desc}</small></div>`).join('')}
+    <button class="btn ghost sm level-back" id="back">← 번호 다시 고르기</button>`;
+  $('#back').onclick = pickNum;
+  app.querySelectorAll('.badge-hit').forEach(b => b.onclick = () => {
     sfx.page?.();
     S = newState(num, +b.dataset.l);
     try { const old = JSON.parse(localStorage.getItem(key())); if (old && !old.endAt) S = old; } catch (e) {}
-    makeVars(); save(); intro();
+    makeVars(); save();
+    S.avatar ? intro() : pickAvatar();
   });
 }
+function pickAvatar() {
+  app.className = 'scr-title';
+  const C = '../s2/u6/detective/assets/chars/';
+  app.innerHTML = `<div class="title-bg"></div><div class="title-box">
+    <p class="kicker">이번 사건을 맡을 견습 탐정</p><h2>탐정을 골라요</h2>
+    <div class="avatars"><button class="av" data-a="girl"><img src="${C}detective-girl.webp" alt=""><b>돋보기 탐정</b></button>
+      <button class="av" data-a="boy"><img src="${C}detective-boy.webp" alt=""><b>수첩 탐정</b></button></div></div>`;
+  app.querySelectorAll('.av').forEach(b => b.onclick = () => { sfx.tap?.(); S.avatar = b.dataset.a; save(); intro(); });
+}
 function intro() {
-  if (S.done.length || S.seenIntro) return map();
+  if (S.done.length || S.seenIntro) return hall();
   S.seenIntro = true; save();
   app.className = 'scr-map';
   app.innerHTML = `<div class="title-bg"></div><div class="dlg">
@@ -81,10 +103,95 @@ function intro() {
     <p>메달은 옥상 금고에 넣어 두었네. 1층과 2층의 문 열두 개를 모두 열면 옥상으로 가는 길이 열리지.<br>1년 동안 배운 것을 다 기억하는지, 이번엔 제대로 시험해 보게.</p>
     <p class="who hiro">🦎 히로</p><p>이 말투… 어디서 들어 본 것 같은데. 일단 1층 1학기관부터 가 봐요!</p>
     <button class="btn gold big" id="go">1층으로</button></div>`;
-  app.querySelector('#go').onclick = () => { sfx.door?.(); map(); };
+  $('#go').onclick = () => { sfx.door?.(); hall(); };
 }
 
-// ── 1층 지도
+// ── 1층 복도 (3D)
+const hallCanvas = document.createElement('canvas'); hallCanvas.className = 'hall-cv';
+let hallW = null, hallAv = null, hallNear = null;
+const DEBUG = /debug/.test(location.search);
+function hallStop() { if (hallW) hallW.stop(); }
+async function hall(placeId) {
+  room = null;
+  app.className = 'scr-hall';
+  const all = S.done.length === ROOMS.length;
+  app.innerHTML = `<div class="hall-head"><b>1층 1학기관</b><span>${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name} · 열린 방 ${S.done.length}/6</span></div>
+    <button class="hud hud-map" aria-label="지도"><img src="img/ic/18-completed-school-map.webp" alt=""></button>
+    <button class="hud hud-nb" aria-label="수첩"><img src="img/ui-note.webp" alt=""></button>
+    <div id="joy" class="joy"><div class="joy-knob"></div></div>
+    <button id="act" class="act hidden"></button>
+    ${DEBUG ? '<div class="dbg"></div>' : ''}`;
+  app.prepend(hallCanvas);
+  $('.hud-map', app).onclick = mapPop;
+  $('.hud-nb', app).onclick = notebook;
+  try {
+    if (!hallW || hallAv !== S.avatar) {
+      const { createHall } = await import('./hall.js');
+      hallW = createHall(hallCanvas, {
+        avatar: S.avatar || 'girl', isDone: id => S.done.includes(id), allDone: () => S.done.length === ROOMS.length,
+        onNear: s => { hallNear = s; renderAct(); }, onStep: () => sfx.step?.(), debug: null,
+      });
+      hallAv = S.avatar;
+      if (S.hallPos) hallW.setPos(S.hallPos.x, S.hallPos.z);
+    }
+  } catch (e) { console.warn('3D 복도를 열 수 없어 지도로 보여 줘요', e); return map(); }
+  hallW.debugEl = $('.dbg', app);
+  if (DEBUG) hallW._dbg = setInterval(() => { const a = hallW._actors.player; const d = $('.dbg', app); if (d) d.textContent = `속도 ${a.speed.toFixed(2)} · 재생 ${a.ts.toFixed(2)} · 걷기 비율 ${(a.speed / a.spec.speed).toFixed(2)} · 머리 뼈 ${a.head ? '찾음' : '없음'}`; }, 200);
+  if (placeId) hallW.placeAt(placeId);
+  hallW.start(); hallW.refresh(); hallNear = null; renderAct();
+  bindHallInput();
+}
+function renderAct() {
+  const b = $('#act', app); if (!b) return;
+  const s = hallNear;
+  if (!s) { b.className = 'act hidden'; return; }
+  if (s.id === 'stairs') {
+    const all = S.done.length === ROOMS.length;
+    b.className = 'act' + (all ? '' : ' locked');
+    b.innerHTML = all ? '2층으로 올라가기 ↑' : '🔒 1층 여섯 방을 모두 열면 올라갈 수 있어요';
+    b.onclick = () => { if (all) { saveHallPos(); hallStop(); result(); } else sfx.wrong?.(); };
+    return;
+  }
+  const r = ROOMS.find(x => x.id === s.id), d = S.done.includes(r.id);
+  b.className = 'act';
+  b.innerHTML = `${r.icon} ${r.id} ${r.name} ${d ? '· 열림 ✓' : '들어가기'}`;
+  b.onclick = () => { saveHallPos(); hallStop(); sfx.door?.(); enter(r); };
+}
+function saveHallPos() { if (hallW) { S.hallPos = hallW.getPos(); save(); } }
+let keysBound = false; const keys = new Set();
+function bindHallInput() {
+  const joy = $('#joy', app), knob = joy.querySelector('.joy-knob'); let pid = null;
+  const move = e => {
+    const r = joy.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width * 0.36;
+    let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
+    knob.style.transform = `translate(${dx}px,${dy}px)`; hallW.setInput(dx / R, dy / R);
+  };
+  joy.addEventListener('pointerdown', e => { unlockAudio(); pid = e.pointerId; joy.setPointerCapture(pid); move(e); });
+  joy.addEventListener('pointermove', e => { if (e.pointerId === pid) move(e); });
+  const end = e => { if (e.pointerId !== pid) return; pid = null; knob.style.transform = ''; hallW.setInput(0, 0); };
+  joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+  let down = null;
+  hallCanvas.onpointerdown = e => { down = { x: e.clientX, y: e.clientY }; };
+  hallCanvas.onpointerup = e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12) hallW.tap(e.clientX, e.clientY); down = null; };
+  if (keysBound) return; keysBound = true;
+  const upd = () => { if (!hallW || app.className !== 'scr-hall') return; let x = 0, z = 0;
+    if (keys.has('ArrowLeft') || keys.has('a')) x--; if (keys.has('ArrowRight') || keys.has('d')) x++;
+    if (keys.has('ArrowUp') || keys.has('w')) z--; if (keys.has('ArrowDown') || keys.has('s')) z++; hallW.setInput(x, z); };
+  addEventListener('keydown', e => { if (app.className !== 'scr-hall') return; keys.add(e.key); upd(); if (e.key === 'Enter' || e.key === ' ') $('#act:not(.hidden)', app)?.click(); });
+  addEventListener('keyup', e => { keys.delete(e.key); upd(); });
+}
+// C3 지도: 열린 방에 체크 표시
+const MAP_PIN = { '1-1': [25, 21], '1-2': [49, 21], '1-3': [74, 21], '1-4': [23, 64], '1-5': [49, 64], '1-6': [75, 64] };
+function mapPop() {
+  sfx.page?.();
+  const p = document.createElement('div'); p.className = 'pop';
+  p.innerHTML = `<div class="pop-card wide map-card"><p class="pop-title">1층 1학기관 지도</p>
+    <div class="map-img"><img src="img/map1.webp" alt="">${ROOMS.map(r => `<span class="pin ${S.done.includes(r.id) ? 'ok' : ''}" style="left:${MAP_PIN[r.id][0]}%;top:${MAP_PIN[r.id][1]}%">${S.done.includes(r.id) ? '✓' : r.id}</span>`).join('')}</div>
+    <button class="btn gold" id="ok">닫기</button></div>`;
+  app.appendChild(p); $('#ok', p).onclick = () => p.remove();
+}
+
+// ── 1층 지도 (3D를 열 수 없는 기기에서 대신 보여 줘요)
 function map() {
   room = null;
   app.className = 'scr-map';
@@ -101,6 +208,7 @@ function map() {
   app.querySelector('#nb').onclick = notebook;
   if (all) app.querySelector('#fin').onclick = result;
 }
+const back = id => (hallW ? hall(id) : map());
 
 // ── 방
 function enter(r) { room = r; wall = 0; app.className = 'scr-room'; drawRoom(); }
@@ -110,7 +218,7 @@ function drawRoom(dir = 0) {
     <button class="hud nav-l" aria-label="왼쪽 벽"><img src="img/ui-left.webp" alt=""></button><button class="hud nav-r" aria-label="오른쪽 벽"><img src="img/ui-right.webp" alt=""></button>
     <button class="hud hud-nb" aria-label="수첩"><img src="img/ui-note.webp" alt=""></button><button class="hud hud-hint" aria-label="히로 힌트"><img src="img/ui-hiro.webp" alt=""></button>
     <div class="slots">${[0, 1, 2, 3, 4, 5].map(i => { const it = S.items[i]; return `<div class="slot">${it ? `<span title="${ITEMS[it][1]}">${ITEMS[it][0]}</span>` : ''}</div>`; }).join('')}</div>
-    <div class="room-head"><button class="btn ghost sm" id="out">← 지도</button><b>${r.id} ${r.name}</b><span>${WALLS[wall]}</span></div>
+    <div class="room-head"><button class="btn ghost sm" id="out">← 복도</button><b>${r.id} ${r.name}</b><span>${WALLS[wall]}</span></div>
     ${S.num === 0 ? `<div class="ans">정답: ${r.answer(v)}</div>` : ''}`;
   const w = $('.wall', app);
   for (const sp of spots.filter(s => s.wall === wall)) {
@@ -133,7 +241,7 @@ function drawRoom(dir = 0) {
   $('.nav-r', app).onclick = () => { wall = (wall + 1) % 4; sfx.whoosh?.(); drawRoom(1); };
   $('.hud-nb', app).onclick = notebook;
   $('.hud-hint', app).onclick = hint;
-  $('#out', app).onclick = () => { sfx.door?.(); map(); };
+  $('#out', app).onclick = () => { sfx.door?.(); back(r.id); };
 }
 function place(el, [x, y, w, h]) { Object.assign(el.style, { left: x + '%', top: y + '%', width: w + '%', height: h + '%' }); }
 
@@ -246,9 +354,9 @@ function finishRoom() {
   const p = document.createElement('div'); p.className = 'pop';
   p.innerHTML = `<div class="pop-card clue"><p class="pop-title">🔑 ${r.name} 문이 열렸어요!</p>
     <div class="pop-icon">${r.clue.img ? `<img class="clue-img" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon}</div><p class="pop-sub">숨은 단서 · ${r.clue.title}</p>
-    <div class="pop-txt">${r.clue.text}</div><button class="btn gold" id="ok">지도로 돌아가기</button></div>`;
+    <div class="pop-txt">${r.clue.text}</div><button class="btn gold" id="ok">복도로 돌아가기</button></div>`;
   app.appendChild(p);
-  $('#ok', p).onclick = () => map();
+  $('#ok', p).onclick = () => back(r.id);
 }
 
 // ── 히로 힌트
@@ -277,21 +385,25 @@ function notebook() {
   $('#ok', p).onclick = () => p.remove();
 }
 
-// ── 결과
+// ── 결과 (C8)
 function result() {
   if (!S.endAt) { S.endAt = Date.now(); save(); }
   sfx.fanfare?.();
-  const t = elapsed(), badge = S.hints <= 2 ? ['🥇', '금 배지'] : S.hints <= 5 ? ['🥈', '은 배지'] : ['🥉', '동 배지'];
-  app.className = 'scr-map';
-  app.innerHTML = `<div class="title-bg"></div><div class="title-box result">
-    <p class="kicker">1층 1학기관 통과!</p><h2>${badge[0]} ${badge[1]}</h2>
-    <p class="sub">${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name} · 기록 ${mmss(t)} · 힌트 ${S.hints}번</p>
-    <table class="restbl"><tr><th>방</th><th>단원</th><th>틀린 횟수</th></tr>
-    ${ROOMS.map(r => `<tr><td>${r.icon} ${r.name}</td><td>${r.unit}</td><td>${S.wrong[r.id] || 0}</td></tr>`).join('')}</table>
-    <p class="sub">2층 2학기관은 다음 테스트판에서 이어져요.</p>
-    <button class="btn gold big" id="again">처음으로</button></div>`;
-  app.querySelector('#again').onclick = title;
+  const t = elapsed(), bi = S.hints <= 2 ? 0 : S.hints <= 5 ? 1 : 2, names = ['금 배지', '은 배지', '동 배지'];
+  const SH = [[9.9, 28.7], [21.5, 28.7], [32.9, 28.7]];
+  app.className = 'scr-result';
+  app.innerHTML = `<img class="full" src="img/result.webp" alt="">
+    ${SH.map((p, i) => `<div class="shield ${i === bi ? 'on' : 'off'}" style="left:${p[0]}%;top:${p[1]}%">${i === bi ? `<img src="img/ic/E6-${['gold', 'silver', 'bronze'][i]}.webp" alt="">` : ''}</div>`).join('')}
+    <div class="res-badge">${names[bi]}</div>
+    <div class="res-box" style="left:9.4%"><small>기록</small><b>${mmss(t)}</b></div>
+    <div class="res-box" style="left:27.3%"><small>힌트</small><b>${S.hints}번</b></div>
+    <div class="res-paper"><p class="rp-title">1층 1학기관 통과! · ${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name}</p>
+      <table class="restbl"><tr><th>방</th><th>단원</th><th>틀린 횟수</th></tr>
+      ${ROOMS.map(r => `<tr><td>${r.icon} ${r.name}</td><td>${r.unit}</td><td>${S.wrong[r.id] || 0}</td></tr>`).join('')}</table>
+      <p class="rp-foot">2층 2학기관은 다음 테스트판에서 이어져요.</p></div>
+    <button class="btn gold res-again" id="again">처음으로</button>`;
+  $('#again').onclick = title;
 }
 
 title();
-window.__final = { get S() { return S; }, get V() { return V; }, map, enter: i => enter(ROOMS[i]), ROOMS };
+window.__final = { get S() { return S; }, get V() { return V; }, map, hall, result, enter: i => enter(ROOMS[i]), ROOMS, get hallW() { return hallW; } };
