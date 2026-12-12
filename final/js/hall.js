@@ -5,9 +5,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const MODEL_BASE = '../s2/u6/detective/assets/models/';
 const MODELS = {
-  girl: { url: 'detective-girl.glb', height: 1.78, stride: 1.2, speed: 2.2 },
-  boy:  { url: 'detective-boy.glb',  height: 1.78, stride: 1.2, speed: 2.2 },
-  hiro: { url: 'hiro.glb',           height: 1.1,  stride: 0.75, speed: 2.6 },
+  // 선생님이 만든 새 캐릭터 (final/assets/models)
+  girl: { url: 'detective-girl.glb', height: 1.78, stride: 1.2, speed: 2.2, base: 'assets/models/' },
+  boy:  { url: 'detective-boy.glb',  height: 1.78, stride: 1.2, speed: 2.2, base: 'assets/models/' },
+  hiro: { url: 'hiro.glb',           height: 1.1,  stride: 0.75, speed: 2.6, base: 'assets/models/' },
 };
 const DEG = Math.PI / 180;
 const MAX_TURN = 540 * DEG;           // 초당 최대 회전
@@ -71,7 +72,7 @@ function makeActor(kind, scene, shadowTex) {
   temp.position.y = spec.height * 0.45; tilt.add(temp);
   const A = { kind, spec, root, yaw, tilt, heading: Math.PI, speed: 0, prevSpeed: 0, turnRate: 0, leanF: 0, leanS: 0,
     mixer: null, aIdle: null, aWalk: null, walkDur: 1, head: null, tail: null, headYaw: 0, headPitch: 0, idleT: 0, glance: 0, glanceT: 4, moving: false, ts: 1 };
-  new GLTFLoader().load(MODEL_BASE + spec.url, gltf => {
+  new GLTFLoader().load((spec.base || MODEL_BASE) + spec.url, gltf => {
     const model = gltf.scene, box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const k = spec.height / size.y; model.scale.setScalar(k); model.position.y = -box.min.y * k;
     tilt.remove(temp); tilt.add(model);
