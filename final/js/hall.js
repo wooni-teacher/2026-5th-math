@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const MODEL_BASE = '../s2/u6/detective/assets/models/';
 const MODELS = {
   girl: { url: 'detective-girl.glb', height: 1.78, stride: 1.2, speed: 2.2 },
-  boy:  { url: 'detective-boy.glb',  height: 1.78, stride: 1.2, speed: 2.2 },
+  boy:  { url: 'detective-boy.glb',  height: 1.78, stride: 1.1, speed: 2.2, base: 'assets/models/' },   // 새 모델: 그림에서 색을 입히고 다리 뼈대를 넣었어요
   hiro: { url: 'hiro.glb',           height: 1.1,  stride: 0.75, speed: 2.6 },
 };
 const DEG = Math.PI / 180;
@@ -71,7 +71,7 @@ function makeActor(kind, scene, shadowTex) {
   temp.position.y = spec.height * 0.45; tilt.add(temp);
   const A = { kind, spec, root, yaw, tilt, heading: Math.PI, speed: 0, prevSpeed: 0, turnRate: 0, leanF: 0, leanS: 0,
     mixer: null, aIdle: null, aWalk: null, walkDur: 1, head: null, tail: null, headYaw: 0, headPitch: 0, idleT: 0, glance: 0, glanceT: 4, moving: false, ts: 1 };
-  new GLTFLoader().load(MODEL_BASE + spec.url, gltf => {
+  new GLTFLoader().load((spec.base || MODEL_BASE) + spec.url, gltf => {
     const model = gltf.scene, box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const k = spec.height / size.y; model.scale.setScalar(k); model.position.y = -box.min.y * k;
     tilt.remove(temp); tilt.add(model);
