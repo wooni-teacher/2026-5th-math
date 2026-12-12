@@ -11,7 +11,8 @@ const LEVELS = [
 ];
 const WALLS = ['북쪽 벽', '동쪽 벽', '남쪽 벽', '서쪽 벽'];
 const POS = ['0% 0%', '100% 0%', '0% 100%', '100% 100%'];
-const ITEMS = { paren: ['( )', '괄호 카드'], ruler: ['📏', '자'], ticket: ['🎫', '단체 승차권'], cup: ['🥛', '계량컵'] };
+const ic = n => `<img class="ic" src="img/ic/${n}.webp" alt="">`;
+const ITEMS = { paren: ['<b class="paren">( )</b>', '괄호 카드'], ruler: [ic('01-item-ruler'), '자'], ticket: [ic('02-item-group-ticket'), '단체 승차권'], cup: [ic('03-item-measuring-cup'), '계량컵'] };
 const today = new Date().toISOString().slice(0, 10);
 
 let S = null, V = {}, room = null, wall = 0;
@@ -244,7 +245,7 @@ function finishRoom() {
   save(); sfx.fanfare?.();
   const p = document.createElement('div'); p.className = 'pop';
   p.innerHTML = `<div class="pop-card clue"><p class="pop-title">🔑 ${r.name} 문이 열렸어요!</p>
-    <div class="pop-icon">${r.clue.icon}</div><p class="pop-sub">숨은 단서 · ${r.clue.title}</p>
+    <div class="pop-icon">${r.clue.img ? `<img class="clue-img" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon}</div><p class="pop-sub">숨은 단서 · ${r.clue.title}</p>
     <div class="pop-txt">${r.clue.text}</div><button class="btn gold" id="ok">지도로 돌아가기</button></div>`;
   app.appendChild(p);
   $('#ok', p).onclick = () => map();
@@ -269,7 +270,7 @@ function notebook() {
   sfx.page?.();
   const p = document.createElement('div'); p.className = 'pop';
   const body = ROOMS.filter(r => S.facts[r.id]?.length || S.done.includes(r.id)).map(r =>
-    `<div class="nb-room"><b>${r.id} ${r.name}</b>${(S.facts[r.id] || []).map(f => `<p>· ${f}</p>`).join('')}${S.done.includes(r.id) ? `<p class="nb-clue">${r.clue.icon} ${r.clue.title}</p>` : ''}</div>`).join('');
+    `<div class="nb-room"><b>${r.id} ${r.name}</b>${(S.facts[r.id] || []).map(f => `<p>· ${f}</p>`).join('')}${S.done.includes(r.id) ? `<p class="nb-clue">${r.clue.img ? `<img class="ic" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon} ${r.clue.title}</p>` : ''}</div>`).join('');
   p.innerHTML = `<div class="pop-card wide"><p class="pop-title">📒 탐정 수첩</p><div class="nb">${body || '<p>아직 적은 단서가 없어요. 방을 둘러보며 물건을 탭해 봐요.</p>'}</div>
     <div class="nb-items">${S.items.map(i => `<span>${ITEMS[i][0]} ${ITEMS[i][1]}</span>`).join('')}</div><button class="btn gold" id="ok">닫기</button></div>`;
   app.appendChild(p);

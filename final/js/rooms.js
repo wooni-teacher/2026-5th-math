@@ -15,7 +15,7 @@ export const ROOMS = [
   // ───────────────────────── 1-1 계산실
   {
     id: '1-1', name: '계산실', unit: '자연수의 혼합 계산', icon: '🧮',
-    clue: { icon: '🔌', title: '무전기 충전기', text: '계산 기계 옆에 탐정 사무소 무전기 충전기가 꽂혀 있었어요. 왜 여기에 있을까요?' },
+    clue: { icon: '🔌', img: '06-clue-radio-charger', title: '무전기 충전기', text: '계산 기계 옆에 탐정 사무소 무전기 충전기가 꽂혀 있었어요. 왜 여기에 있을까요?' },
     gen(R) {
       for (;;) {
         const c = R.int(2, 5), d = R.pick([2, 3].filter(x => x !== c));
@@ -35,7 +35,7 @@ export const ROOMS = [
         fact: `칠판: 계산 기계의 목표 수는 ${V.T}` },
       { wall: S, box: [55, 60, 12, 9], kind: 'reveal', name: '책상 서랍', img: 'drawer', html: '괄호 카드 한 쌍 <b class="num">( )</b> 이 들어 있어요!', item: 'paren' },
       { wall: S, box: [14, 60, 12, 28], kind: 'decoy', text: '연필과 지우개만 있어요.' },
-      { wall: S, box: [69, 10, 22, 80], kind: 'reveal', name: '사물함', img: 'door', html: '📏 <b>자</b>를 찾았어요. 길이를 잴 때 쓸 수 있겠어요.', item: 'ruler' },
+      { wall: S, box: [69, 10, 22, 80], kind: 'reveal', name: '사물함', img: 'door', html: '<img class="ic big" src="img/ic/01-item-ruler.webp" alt=""><br><b>자</b>를 찾았어요. 길이를 잴 때 쓸 수 있겠어요.', item: 'ruler' },
       { wall: W, box: [23, 12, 54, 60], kind: 'note', name: '포스터',
         label: { box: [28, 22, 44, 40], cls: 'poster', html: '괄호 ( ) 안을<br>가장 먼저 계산해요!' + (L >= 2 ? '<small class="dis sticky">× 3 을 꼭 넣을 것</small>' : '') },
         fact: '포스터: 괄호 안을 가장 먼저 계산해요' },
@@ -100,7 +100,7 @@ export const ROOMS = [
   // ───────────────────────── 1-2 시계탑
   {
     id: '1-2', name: '시계탑', unit: '약수와 배수', icon: '🕰️',
-    clue: { icon: '👣', title: '짧은 발자국', text: '시계탑 바닥에 아주 짧은 보폭의 발자국이 남아 있어요. 아주 천천히 걸은 흔적이에요.' },
+    clue: { icon: '👣', img: '07-clue-short-stride', title: '짧은 발자국', text: '시계탑 바닥에 아주 짧은 보폭의 발자국이 남아 있어요. 아주 천천히 걸은 흔적이에요.' },
     gen(R) {
       const set = [4, 6, 8, 9, 10, 12, 15], pairs = [];
       for (const p of set) for (const q of set) if (p < q && q % p && lcm(p, q) <= 40) pairs.push([p, q]);
@@ -169,7 +169,7 @@ export const ROOMS = [
   // ───────────────────────── 1-3 기차역
   {
     id: '1-3', name: '기차역', unit: '규칙과 대응', icon: '🚂',
-    clue: { icon: '🎫', title: '사무소 단체 승차권', text: '매표소에 “평균 탐정 사무소 단체 승차권”이 남아 있어요. 누가 예약했을까요?' },
+    clue: { icon: '🎫', img: '08-clue-train-group-ticket', title: '사무소 단체 승차권', text: '매표소에 “평균 탐정 사무소 단체 승차권”이 남아 있어요. 누가 예약했을까요?' },
     gen(R) { const w = R.pick([4, 6, 8]), k = R.int(6, 12); return { w, k, W: w * k }; },
     answer: V => `바퀴 수 = 칸 수 × ${V.w}, ${V.k}칸`,
     spots: (V, L) => [
@@ -178,7 +178,7 @@ export const ROOMS = [
         label: { box: [24, 30, 54, 40], cls: 'table', html: `<table><tr><th>칸 수</th><td>1</td><td>2</td></tr><tr><th>바퀴 수</th><td>${V.w}</td><td>${V.w * 2}</td></tr></table>` },
         fact: `시간표판: 1칸 바퀴 ${V.w}개, 2칸 바퀴 ${V.w * 2}개` },
       { wall: S, box: [60, 49, 11, 10], kind: 'decoy', text: L >= 2 ? '종이 더미: “512호 기차, 한 칸에 승객 20명”' : '빈 승차권 종이 더미예요.' },
-      { wall: S, box: [36, 71, 30, 17], kind: 'reveal', name: '매표소 서랍', img: 'drawer2', html: '🎫 <b>단체 승차권</b>을 찾았어요.', item: 'ticket' },
+      { wall: S, box: [36, 71, 30, 17], kind: 'reveal', name: '매표소 서랍', img: 'drawer2', html: '<img class="ic big" src="img/ic/02-item-group-ticket.webp" alt=""><br><b>단체 승차권</b>을 찾았어요.', item: 'ticket' },
       { wall: W, box: [18, 50, 31, 42], kind: 'reveal', name: '분실물 바구니', img: 'basket-lid', fact: `정비 기록: 바퀴 ${V.W}개`,
         html: `<b>정비 기록</b><br>“바퀴가 모두 ${big(V.W)}개인 기차를 만들 것”` },
       { wall: W, box: [60, 5, 20, 86], kind: 'puzzle', key: 'main', name: '신호기' },
@@ -214,7 +214,7 @@ export const ROOMS = [
   // ───────────────────────── 1-4 피자 가게
   {
     id: '1-4', name: '피자 가게', unit: '약분과 통분', icon: '🍕',
-    clue: { icon: '📝', title: '“자네” 말투 메모', text: '주문서 아래에 “자네 몫은 따로 남겨 두겠네”라는 메모가 있어요. 누구 말투일까요?' },
+    clue: { icon: '📝', img: '09-clue-short-note', title: '“자네” 말투 메모', text: '주문서 아래에 “자네 몫은 따로 남겨 두겠네”라는 메모가 있어요. 누구 말투일까요?' },
     gen(R) {
       let p, q, k;
       do { q = R.int(3, 6); p = R.int(1, q - 1); k = R.int(2, 6); } while (gcd(p, q) !== 1 || q * k > 30);
@@ -231,7 +231,7 @@ export const ROOMS = [
         label: { box: [43, 18, 20, 27], cls: 'order', html: `주문서<br>${fr(V.P, V.Q)} 판` }, fact: `주문서: ${V.Q}분의 ${V.P}판` },
       { wall: E, box: [15, 17, 15, 24], kind: 'decoy', text: '토마토와 올리브 병이에요.' },
       { wall: S, box: [30, 27, 18, 32], kind: 'decoy', text: L >= 2 ? '계산대 화면: “배달 번호 1234”' : '오래된 계산대예요.' },
-      { wall: S, box: [32, 69, 42, 19], kind: 'reveal', name: '계산대 서랍', img: 'counter-drawer', openImg: 'counter-drawer-open-cup', html: '🥛 <b>계량컵</b>을 찾았어요. 2층 주방에서 쓸 수 있겠어요.', item: 'cup' },
+      { wall: S, box: [32, 69, 42, 19], kind: 'reveal', name: '계산대 서랍', img: 'counter-drawer', openImg: 'counter-drawer-open-cup', html: '<b>계량컵</b>을 찾았어요. 2층 주방에서 쓸 수 있겠어요.', item: 'cup' },
       { wall: W, box: [24, 33, 26, 26], kind: 'reveal', name: '피자 상자 A', img: 'pizza-box-a', sprite: true, fact: `상자 A: ${V.b}조각 중 ${V.a}조각`,
         pizza: [V.a, V.b], html: `상자 A: 똑같이 ${V.b}조각으로 나눈 피자 중 ${big(V.a)}조각이 남았어요.` },
       { wall: W, box: [52, 33, 26, 26], kind: 'reveal', name: '피자 상자 B', img: 'pizza-box-b', sprite: true, fact: `상자 B: ${V.d}조각 중 ${V.c}조각`,
@@ -264,7 +264,7 @@ export const ROOMS = [
   // ───────────────────────── 1-5 물탱크
   {
     id: '1-5', name: '물탱크', unit: '분수의 덧셈과 뺄셈', icon: '💧',
-    clue: { icon: '🐢', title: '등딱지 자국', text: '물탱크 옆 젖은 바닥에 둥글고 울퉁불퉁한 자국이 찍혀 있어요.' },
+    clue: { icon: '🐢', img: '10-clue-wet-shell-print', title: '등딱지 자국', text: '물탱크 옆 젖은 바닥에 둥글고 울퉁불퉁한 자국이 찍혀 있어요.' },
     gen(R) {
       const all = [[1, 2], [1, 3], [1, 4], [1, 6]];
       const pick = R.shuffle(all), use = pick.slice(0, 2);
@@ -329,7 +329,7 @@ export const ROOMS = [
   // ───────────────────────── 1-6 설계실
   {
     id: '1-6', name: '설계실', unit: '다각형의 넓이', icon: '📐',
-    clue: { icon: '🔖', title: '탐정 사무소 도장', text: '평면도 구석에 탐정 사무소 도장이 찍혀 있어요. 설계도를 만든 사람은…?' },
+    clue: { icon: '🔖', img: '11-clue-detective-stamp', title: '탐정 사무소 도장', text: '평면도 구석에 탐정 사무소 도장이 찍혀 있어요. 설계도를 만든 사람은…?' },
     gen(R) {
       for (;;) {
         const t = R.int(3, 7), b = t + R.int(2, 6), h = R.int(2, 8);
