@@ -1,6 +1,6 @@
-import { ROOMS } from './rooms.js?v=5';
-import { ROOMS2 } from './rooms2.js?v=5';
-import { seeded, fr } from './math.js?v=5';
+import { ROOMS } from './rooms.js?v=6';
+import { ROOMS2 } from './rooms2.js?v=6';
+import { seeded, fr } from './math.js?v=6';
 import { sfx, unlockAudio } from '../../s2/u6/detective/js/audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -16,7 +16,7 @@ const ic = n => `<img class="ic" src="img/ic/${n}.webp" alt="">`;
 const ALL = [...ROOMS, ...ROOMS2];
 const FLOOR = { 1: ROOMS, 2: ROOMS2 };
 const FNAME = { 1: '1층 1학기관', 2: '2층 2학기관' };
-const ITEMS = { paren: ['<b class="paren">( )</b>', '괄호 카드'], ruler: [ic('01-item-ruler'), '자'], ticket: [ic('02-item-group-ticket'), '단체 승차권'], cup: [ic('03-item-measuring-cup'), '계량컵'], mirror: [ic('04-item-hand-mirror'), '손거울'], tape: [ic('05-item-packing-tape'), '포장 테이프'] };
+const ITEMS = { paren: ['<b class="paren">( )</b>', '괄호 카드'], ruler: [ic('it-item-ruler'), '자'], ticket: [ic('it-item-group-ticket'), '단체 승차권'], cup: [ic('it-item-measuring-cup'), '계량컵'], mirror: [ic('it-item-hand-mirror'), '손거울'], tape: [ic('it-item-packing-tape'), '포장 테이프'] };
 const today = new Date().toISOString().slice(0, 10);
 
 let S = null, V = {}, room = null, wall = 0;
@@ -63,28 +63,23 @@ function title() {
   app.innerHTML = `<img class="cover" src="img/cover.webp" alt="밤의 학교 옥상 금고와 괴도">
     <div class="cover-title"><p class="kicker">탐정 사무소 시리즈 완결편</p><h1>괴도의 졸업 시험</h1></div>
     <button class="btn gold big start" id="start">START</button>`;
-  $('#start').onclick = () => { unlockAudio(); sfx.whoosh?.(); pickNum(); };
+  $('#start').onclick = () => { unlockAudio(); sfx.whoosh?.(); pickLevel(DEV); };
 }
-function pickNum() {
-  app.className = 'scr-title';
-  app.innerHTML = `<div class="title-bg"></div><div class="title-box">
-    <p class="kicker">탐정 사무소에 오신 걸 환영해요</p><h2>번호를 고르세요</h2>
-    <div class="nums">${Array.from({ length: 15 }, (_, i) => `<button class="numb" data-n="${i + 1}">${i + 1}</button>`).join('')}
-      <button class="numb teacher" data-n="0">선생님<br>테스트</button></div>
-    <button class="btn ghost" id="back">← 처음으로</button></div>`;
-  app.querySelectorAll('.numb').forEach(b => b.onclick = () => { sfx.tap?.(); pickLevel(+b.dataset.n); });
-  $('#back').onclick = title;
-}
+// 번호 고르기 없이, 태블릿마다 숫자 씨앗을 하나 정해 두어요 (아이마다 문제 숫자가 달라요)
+const DEV = (() => { try { let d = +localStorage.getItem('final-device'); if (!d) { d = 100 + Math.floor(Math.random() * 9900); localStorage.setItem('final-device', d); } return d; } catch (e) { return 100 + Math.floor(Math.random() * 9900); } })();
+const who = () => (S.num === 0 ? '선생님 테스트' : '견습 탐정');
 // C2 난이도 선택: 책상 위 배지 세 개를 탭해요
 const BADGE_BOX = [[15.6, 37, 16, 33], [37.8, 31, 20.4, 40], [63, 25, 26.4, 47]];
 function pickLevel(num) {
   app.className = 'scr-level';
   app.innerHTML = `<img class="full" src="img/level.webp" alt="">
-    <div class="level-head"><p class="kicker">${num ? num + '번 탐정' : '선생님 테스트 계정 (정답이 보여요)'}</p><h2>난이도 배지를 골라요</h2></div>
+    <div class="level-head"><p class="kicker">${num ? '견습 탐정의 졸업 시험' : '선생님 테스트 계정 (정답이 보여요)'}</p><h2>난이도 배지를 골라요</h2></div>
     ${LEVELS.map((l, i) => `<button class="badge-hit" data-l="${i}" style="left:${BADGE_BOX[i][0]}%;top:${BADGE_BOX[i][1]}%;width:${BADGE_BOX[i][2]}%;height:${BADGE_BOX[i][3]}%"></button>
       <div class="badge-cap" style="left:${BADGE_BOX[i][0] + BADGE_BOX[i][2] / 2}%"><b>${l.name}</b><small>${l.desc}</small></div>`).join('')}
-    <button class="btn ghost sm level-back" id="back">← 번호 다시 고르기</button>`;
-  $('#back').onclick = pickNum;
+    <button class="btn ghost sm level-back" id="back">← 처음으로</button>
+    <button class="btn ghost sm level-test" id="test">${num ? '선생님 테스트' : '학생 모드로'}</button>`;
+  $('#back').onclick = title;
+  $('#test').onclick = () => { sfx.tap?.(); pickLevel(num ? 0 : DEV); };
   app.querySelectorAll('.badge-hit').forEach(b => b.onclick = () => {
     sfx.page?.();
     S = newState(num, +b.dataset.l);
@@ -102,16 +97,67 @@ function pickAvatar() {
       <button class="av" data-a="boy"><img src="${C}detective-boy.webp" alt=""><b>수첩 탐정</b></button></div></div>`;
   app.querySelectorAll('.av').forEach(b => b.onclick = () => { sfx.tap?.(); S.avatar = b.dataset.a; save(); intro(); });
 }
+// ── 대화창: 초상화 + 이름표 + 한 글자씩 나오는 말풍선 + 말소리 (탐정 사무소 1·2편과 같은 방식)
+const CH = '../s2/u6/detective/assets/chars/';
+const PEOPLE = {
+  hiro: { name: '히로', img: CH + 'hiro.webp', pitch: 1.35 },
+  bueong: { name: '부엉 교장', img: CH + 'bueong-principal.webp', pitch: 0.8 },
+  radio: { name: '고르니 탐정 (무전)', img: CH + 'goreuni.webp', pitch: 0.7 },
+  goreuni: { name: '고르니 탐정', img: CH + 'goreuni.webp', pitch: 0.7 },
+  guri: { name: '구리', img: CH + 'guri.webp', pitch: 0.85 },
+  doto: { name: '도토', img: CH + 'doto.webp', pitch: 1.15 },
+  nyang: { name: '냥냥 선생님', img: CH + 'nyangnyang.webp', pitch: 1.05 },
+  narr: { name: '', img: null, pitch: 1 },
+};
+const personOf = w => (w === 'player' ? { name: '견습 탐정', img: CH + `detective-${S.avatar || 'girl'}.webp`, pitch: S.avatar === 'boy' ? 0.95 : 1.1 } : PEOPLE[w] || PEOPLE.narr);
+function letter(text, head = '괴도의 쪽지') {
+  return new Promise(res => {
+    sfx.page?.();
+    const o = document.createElement('div'); o.className = 'talk-ov';
+    o.innerHTML = `<div class="letter"><div class="seal"></div><div class="letter-head">${head}</div><p>${text}</p><div class="tap">화면을 누르면 닫혀요</div></div>`;
+    app.appendChild(o); o.onclick = () => { sfx.tap?.(); o.remove(); res(); };
+  });
+}
+async function say(lines, { last } = {}) {
+  const box = document.createElement('div'); box.className = 'talk';
+  box.innerHTML = `<div class="tk-pt"><img alt=""><div class="tk-name"></div></div><div class="tk-bubble"><p></p><button class="tk-next">계속 ▶</button></div>`;
+  for (let n = 0; n < lines.length; n++) {
+    const L = lines[n];
+    if (L.sfx) sfx[L.sfx]?.();
+    if (L.letter) { box.remove(); await letter(L.letter, L.head); continue; }
+    if (!box.isConnected) app.appendChild(box);
+    const p = personOf(L.who), im = box.querySelector('img'), nm = box.querySelector('.tk-name'), el = box.querySelector('p'), nx = box.querySelector('.tk-next');
+    box.classList.toggle('noimg', !p.img); if (p.img) im.src = p.img;
+    nm.textContent = p.name; nm.style.display = p.name ? '' : 'none';
+    nx.textContent = n === lines.length - 1 && last ? last : '계속 ▶';
+    box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
+    await new Promise(res => {
+      const text = L.text; let i = 0; el.textContent = '';
+      let iv = setInterval(() => {
+        i++; el.textContent = text.slice(0, i);
+        if (i % 2 === 0 && text[i - 1] !== ' ') sfx.blip?.(p.pitch);
+        if (i >= text.length) { clearInterval(iv); iv = null; }
+      }, 32);
+      box.onclick = () => {
+        if (iv) { clearInterval(iv); iv = null; el.textContent = text; return; }
+        sfx.tap?.(); res();
+      };
+    });
+  }
+  box.remove();
+}
+
 function intro() {
   if (S.done.length || S.seenIntro) return hall();
   S.seenIntro = true; save();
   app.className = 'scr-map';
-  app.innerHTML = `<div class="title-bg"></div><div class="dlg">
-    <p class="who">괴도 울퉁불퉁의 쪽지</p>
-    <p>메달은 옥상 금고에 넣어 두었네. 1층과 2층의 문 열두 개를 모두 열면 옥상으로 가는 길이 열리지.<br>1년 동안 배운 것을 다 기억하는지, 이번엔 제대로 시험해 보게.</p>
-    <p class="who hiro">🦎 히로</p><p>이 말투… 어디서 들어 본 것 같은데. 일단 1층 1학기관부터 가 봐요!</p>
-    <button class="btn gold big" id="go">1층으로</button></div>`;
-  $('#go').onclick = () => { sfx.door?.(); hall(); };
+  app.innerHTML = `<img class="full" src="img/cover-still.webp" alt="">`;
+  say([
+    { who: 'bueong', text: '탐정님, 큰일 났어요! 내일 졸업식에 쓸 졸업 메달이 사라졌어요. 대신 이 쪽지가 남아 있었어요.', sfx: 'event' },
+    { letter: '메달은 옥상 금고에 넣어 두었네.\n1층과 2층의 문 열두 개를 모두 열면 옥상으로 가는 길이 열리지.\n1년 동안 배운 것을 다 기억하는지, 이번엔 제대로 시험해 보게.' },
+    { who: 'hiro', text: '“시험해 보게”…? 이 말투, 어디서 들어 본 것 같은데 말이죠.' },
+    { who: 'player', text: '일단 1층 1학기관부터 가 보자, 히로!' },
+  ], { last: '1층으로 ▶' }).then(() => { sfx.door?.(); hall(); });
 }
 
 // ── 1층 복도 (3D)
@@ -123,7 +169,7 @@ async function hall(placeId) {
   room = null;
   app.className = 'scr-hall';
   const f = S.floor || 1, rs = FLOOR[f], n = rs.filter(r => S.done.includes(r.id)).length;
-  app.innerHTML = `<div class="hall-head f${f}"><b>${FNAME[f]}</b><span>${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name} · 열린 방 ${n}/6 · 전체 ${S.done.length}/12</span></div>
+  app.innerHTML = `<div class="hall-head f${f}"><b>${FNAME[f]}</b><span>${who()} · ${LEVELS[S.level].name} · 열린 방 ${n}/6 · 전체 ${S.done.length}/12</span></div>
     <button class="hud hud-map" aria-label="지도"><img src="img/ic/18-completed-school-map.webp" alt=""></button>
     <button class="hud hud-nb" aria-label="수첩"><img src="img/ui-note.webp" alt=""></button>
     <div id="joy" class="joy"><div class="joy-knob"></div></div>
@@ -135,7 +181,7 @@ async function hall(placeId) {
   const floorDone = () => FLOOR[S.floor || 1].every(r => S.done.includes(r.id));
   try {
     if (!hallW || hallAv !== S.avatar) {
-      const { createHall } = await import('./hall.js?v=5');
+      const { createHall } = await import('./hall.js?v=6');
       hallW = createHall(hallCanvas, {
         avatar: S.avatar || 'girl', floor: f, isDone: id => S.done.includes(id), allDone: () => (S.floor === 2 ? S.done.length === ALL.length : floorDone()),
         onNear: s => { hallNear = s; renderAct(); }, onStep: () => sfx.step?.(), debug: null,
@@ -152,7 +198,10 @@ async function hall(placeId) {
 }
 function goFloor(f) {
   saveHallPos(); S.floor = f; save(); sfx.door?.();
-  hall(f === 2 ? 'down' : 'stairs').then(() => toast(f === 2 ? '🌿 2층 2학기관에 올라왔어요' : '🍂 1층 1학기관으로 내려왔어요'));
+  hall(f === 2 ? 'down' : 'stairs').then(() => {
+    if (f === 2 && !S.seen2) { S.seen2 = true; save(); hallStop(); say([{ who: 'hiro', text: '여기가 2층 2학기관이에요! 2학기에 배운 것들로 잠긴 방이 여섯 개래요.' }, { who: 'radio', text: '콜록… 자네, 1층을 벌써 다 열었군. 2층 방들도 꼼꼼히 살펴보게. 단서는 늘 가까이 있다네.', sfx: 'blip' }]).then(() => hallW?.start()); }
+    else toast(f === 2 ? '🌿 2층 2학기관에 올라왔어요' : '🍂 1층 1학기관으로 내려왔어요');
+  });
 }
 function renderAct() {
   const b = $('#act', app); if (!b) return;
@@ -172,7 +221,7 @@ function renderAct() {
   }
   const r = ALL.find(x => x.id === s.id), d = S.done.includes(r.id);
   b.className = 'act';
-  b.innerHTML = `${r.icon} ${r.name} ${d ? '· 열림 ✓' : '들어가기'}`;
+  b.innerHTML = `${r.icon} ${r.id} ${r.name} ${d ? '· 열림 ✓' : '들어가기'}`;
   b.onclick = () => { saveHallPos(); hallStop(); sfx.door?.(); enter(r); };
 }
 function saveHallPos() { if (hallW) { S.hallPos = { ...hallW.getPos(), f: S.floor || 1 }; save(); } }
@@ -205,7 +254,7 @@ function mapPop() {
   const f = S.floor || 1, rs = FLOOR[f];
   const p = document.createElement('div'); p.className = 'pop';
   p.innerHTML = `<div class="pop-card wide map-card"><p class="pop-title">${FNAME[f]} 지도</p>
-    <div class="map-img"><img src="img/map${f}.webp" alt="">${rs.map((r, i) => { const pin = Object.values(MAP_PIN)[i], d = S.done.includes(r.id); return `<span class="pin ${d ? 'ok' : ''}" style="left:${pin[0]}%;top:${pin[1]}%">${d ? '✓' : r.icon}</span>`; }).join('')}</div>
+    <div class="map-img"><img src="img/map${f}.webp" alt="">${rs.map((r, i) => { const pin = Object.values(MAP_PIN)[i], d = S.done.includes(r.id); return `<span class="pin ${d ? 'ok' : ''}" style="left:${pin[0]}%;top:${pin[1]}%">${d ? '✓' : r.id}</span>`; }).join('')}</div>
     <button class="btn gold" id="ok">닫기</button></div>`;
   app.appendChild(p); $('#ok', p).onclick = () => p.remove();
 }
@@ -215,12 +264,12 @@ function map() {
   room = null;
   app.className = 'scr-map';
   const f = S.floor || 1, rs = FLOOR[f], all = rs.every(r => S.done.includes(r.id));
-  app.innerHTML = `<div class="map-head"><b>${FNAME[f]}</b><span>${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name} · 열린 방 ${rs.filter(r => S.done.includes(r.id)).length}/6 · 🔑 ${S.done.length}</span>
+  app.innerHTML = `<div class="map-head"><b>${FNAME[f]}</b><span>${who()} · ${LEVELS[S.level].name} · 열린 방 ${rs.filter(r => S.done.includes(r.id)).length}/6 · 🔑 ${S.done.length}</span>
       <button class="btn ghost sm" id="nb">📒 수첩</button></div>
     <div class="map-grid">${rs.map((r, i) => {
       const d = S.done.includes(r.id);
       return `<button class="room-card ${d ? 'done' : ''}" data-i="${i}" style="background-image:url(img/r${r.id}.webp)">
-        <span class="rc-name">${r.icon} ${r.name}</span><span class="rc-unit">${r.unit}</span>${d ? '<span class="rc-ok">열림 ✓</span>' : ''}</button>`;
+        <span class="rc-tag">${r.id}</span><span class="rc-name">${r.icon} ${r.name}</span><span class="rc-unit">${r.unit}</span>${d ? '<span class="rc-ok">열림 ✓</span>' : ''}</button>`;
     }).join('')}</div>
     <div class="map-foot">${all ? `<button class="btn gold big" id="fin">${f === 1 ? '2층 계단 문 열기 →' : '옥상 문 열기 →'}</button>` : `<span>여섯 방을 모두 열면 ${f === 1 ? '2층 계단' : '옥상'} 문이 열려요.</span>`}${f === 2 ? ' <button class="btn ghost sm" id="dn">1층으로 ↓</button>' : ''}</div>`;
   app.querySelectorAll('.room-card').forEach(b => b.onclick = () => { sfx.door?.(); enter(rs[+b.dataset.i]); });
@@ -239,7 +288,7 @@ function drawRoom(dir = 0) {
     <button class="hud nav-l" aria-label="왼쪽 벽"><img src="img/ui-left.webp" alt=""></button><button class="hud nav-r" aria-label="오른쪽 벽"><img src="img/ui-right.webp" alt=""></button>
     <button class="hud hud-nb" aria-label="수첩"><img src="img/ui-note.webp" alt=""></button><button class="hud hud-hint" aria-label="히로 힌트"><img src="img/ui-hiro.webp" alt=""></button>
     <div class="slots">${[0, 1, 2, 3, 4, 5].map(i => { const it = S.items[i]; return `<div class="slot">${it ? `<span title="${ITEMS[it][1]}">${ITEMS[it][0]}</span>` : ''}</div>`; }).join('')}</div>
-    <div class="room-head"><button class="btn ghost sm" id="out">← 복도</button><b>${r.name}</b><span>${WALLS[wall]}</span></div>
+    <div class="room-head"><button class="btn ghost sm" id="out">← 복도</button><b>${r.id} ${r.name}</b><span>${WALLS[wall]}</span></div>
     ${S.num === 0 ? `<div class="ans">정답: ${r.answer(v, V)}</div>` : ''}`;
   const w = $('.wall', app);
   for (const sp of spots.filter(s => s.wall === wall)) {
@@ -384,7 +433,16 @@ function finishRoom() {
     <div class="pop-icon">${r.clue.img ? `<img class="clue-img" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon}</div><p class="pop-sub">숨은 단서 · ${r.clue.title}</p>
     <div class="pop-txt">${r.clue.text}</div><button class="btn gold" id="ok">복도로 돌아가기</button></div>`;
   app.appendChild(p);
-  $('#ok', p).onclick = () => { back(r.id); if (FLOOR[S.floor || 1].every(x => S.done.includes(x.id))) setTimeout(() => toast(S.floor === 2 ? '🌙 열두 방을 모두 열었어요! 복도 끝 계단으로 옥상에 올라가요.' : '🌿 1층을 모두 열었어요! 복도 끝 계단으로 2층에 올라가요.'), 600); };
+  $('#ok', p).onclick = async () => {
+    await back(r.id);
+    if (FLOOR[S.floor || 1].every(x => S.done.includes(x.id))) {
+      hallStop();
+      await say(S.floor === 2
+        ? [{ who: 'hiro', text: '열두 방을 모두 열었어요! 이제 복도 끝 계단으로 옥상에 올라가요.', sfx: 'unlock' }, { who: 'player', text: '괴도가 누군지, 옥상에서 밝혀 보자.' }]
+        : [{ who: 'hiro', text: '1층 방을 모두 열었어요! 복도 끝 계단으로 2층에 올라가요.', sfx: 'unlock' }]);
+      hallW?.start();
+    }
+  };
 }
 
 // ── 히로 힌트
@@ -406,7 +464,7 @@ function notebook() {
   sfx.page?.();
   const p = document.createElement('div'); p.className = 'pop';
   const body = ALL.filter(r => S.facts[r.id]?.length || S.done.includes(r.id)).map(r =>
-    `<div class="nb-room"><b>${r.icon} ${r.name}</b>${(S.facts[r.id] || []).map(f => `<p>· ${f}</p>`).join('')}${S.done.includes(r.id) ? `<p class="nb-clue">${r.clue.img ? `<img class="ic" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon} ${r.clue.title}</p>` : ''}</div>`).join('');
+    `<div class="nb-room"><b>${r.id} ${r.name}</b>${(S.facts[r.id] || []).map(f => `<p>· ${f}</p>`).join('')}${S.done.includes(r.id) ? `<p class="nb-clue">${r.clue.img ? `<img class="ic" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon} ${r.clue.title}</p>` : ''}</div>`).join('');
   p.innerHTML = `<div class="pop-card wide"><p class="pop-title">📒 탐정 수첩</p><div class="nb">${body || '<p>아직 적은 단서가 없어요. 방을 둘러보며 물건을 탭해 봐요.</p>'}</div>
     <div class="nb-items">${S.items.map(i => `<span>${ITEMS[i][0]} ${ITEMS[i][1]}</span>`).join('')}</div><button class="btn gold" id="ok">닫기</button></div>`;
   app.appendChild(p);
@@ -433,11 +491,18 @@ function roof() {
   if (hallW) { hallW.dispose(); hallW = null; hallCanvas = document.createElement('canvas'); hallCanvas.className = 'hall-cv'; }
   if (!S.roof) { S.roof = { step: 0 }; save(); }
   sfx.arrive?.();
-  roofScene('E1-vault', `<div class="dlg low">${SAY('📻 고르니 탐정 (무전)', '콜록… 자네, 옥상까지 왔군. 이제 마지막이네. 괴도가 누군지 맞혀 보게.')}
-    ${SAY('🦎 히로', '무전기는 여기 의자 위에 있는데… 목소리는 어디서 나는 걸까요?', 'hiro')}
-    <div class="row"><button class="btn ghost" id="down">← 2층 복도</button><button class="btn gold big" id="go">괴도 지목하기</button></div></div>`);
-  $('#down').onclick = () => { S.floor = 2; save(); back('stairs'); };
-  $('#go').onclick = () => { sfx.page?.(); suspects(); };
+  const menu = () => {
+    roofScene('E1-vault', `<div class="roof-menu"><button class="btn ghost" id="down">← 2층 복도</button><button class="btn gold big" id="go">괴도 지목하기</button></div>`);
+    $('#down').onclick = () => { S.floor = 2; save(); back('stairs'); };
+    $('#go').onclick = () => { sfx.page?.(); suspects(); };
+  };
+  roofScene('E1-vault', '');
+  if (S.roof.talked) return menu();
+  say([
+    { who: 'radio', text: '콜록… 자네, 옥상까지 왔군. 이제 마지막이네. 괴도가 누군지 맞혀 보게.', sfx: 'blip' },
+    { who: 'hiro', text: '무전기는 여기 의자 위에 있는데… 목소리는 어디서 나는 걸까요?' },
+    { who: 'player', text: '열두 방에서 모은 단서 카드로 범인을 밝혀 보자!' },
+  ]).then(() => { S.roof.talked = true; save(); menu(); });
 }
 function suspects() {
   roofScene('E1-vault', `<div class="roof-panel"><p class="pop-title">괴도 울퉁불퉁은 누구일까요?</p>
@@ -448,7 +513,7 @@ function suspects() {
 function evidence(sid) {
   const sus = SUSPECTS.find(c => c.id === sid), pick = new Set();
   roofScene('E1-vault', `<div class="roof-panel"><div class="ev-head"><img src="img/end/${sus.img}.webp" alt=""><div><p class="pop-title">${sus.name}을(를) 지목했어요</p><p class="sub">그렇게 생각한 증거 카드 3장을 골라요.</p></div></div>
-    <div class="evs">${ALL.map(r => `<button class="ev" data-id="${r.id}"><img src="img/ic/${r.clue.img}.webp" alt=""><b>${r.clue.title}</b><small>${r.name}</small></button>`).join('')}</div>
+    <div class="evs">${ALL.map(r => `<button class="ev" data-id="${r.id}"><img src="img/ic/${r.clue.img}.webp" alt=""><b>${r.clue.title}</b><small>${r.id} ${r.name}</small></button>`).join('')}</div>
     <p class="msg"></p><div class="row"><button class="btn ghost" id="re">← 다시 지목</button><button class="btn gold" id="sub" disabled>증거 내기 (0/3)</button></div></div>`, 'dim');
   const msg = $('.msg', app), sub = $('#sub');
   app.querySelectorAll('.ev').forEach(b => b.onclick = () => {
@@ -459,7 +524,7 @@ function evidence(sid) {
   });
   $('#re').onclick = suspects;
   sub.onclick = () => {
-    const bad = m => { S.wrong.roof = (S.wrong.roof || 0) + 1; save(); sfx.wrong?.(); msg.className = 'msg no'; msg.innerHTML = m; };
+    const bad = m => { S.wrong.roof = (S.wrong.roof || 0) + 1; save(); sfx.wrong?.(); msg.className = 'msg no'; msg.innerHTML = ''; say([{ who: 'hiro', text: m }]); };
     if (sid === 'doto') return bad('도토 씨는 이번엔 운동장 청소 봉사를 했다고 매점 장부에 적혀 있어요. 1편의 범인이라고 이번에도 범인일까요?');
     if (sid === 'guri') return bad('구리 아저씨도 도토 씨와 함께 봉사 중이었어요.');
     if (sid !== 'goreuni') return bad('쪽지 말투를 다시 읽어 봐요. ‘자네’라고 부르는 사람은 누구였죠?');
@@ -504,20 +569,18 @@ function metaVault() {
 // 반전: 고르니 탐정 GLB가 금고 뒤에서 걸어 나와요
 async function reveal() {
   const LINES = [
-    ['🐢 고르니 탐정', '허허, 들켰군. 감기는 핑계였네. 1편의 진짜 괴도는 도토였지. 그 사건을 혼자 해결하는 자네를 보고, 2편부터는 내가 괴도 울퉁불퉁의 이름을 빌렸네.'],
-    ['🐢 고르니 탐정', '자네가 혼자 힘으로 평균과 가능성, 그리고 1년 동안 배운 수학을 다 쓸 수 있는지 시험해 보고 싶었거든. 내 등딱지처럼 울퉁불퉁했던 문제들을 모두 고르게 풀어냈구먼.'],
-    ['🦎 히로', '역시! 사건 날마다 감기라니 수상하다 했달까?', 'hiro'],
+    ['goreuni', '허허, 들켰군. 감기는 핑계였네. 1편의 진짜 괴도는 도토였지. 그 사건을 혼자 해결하는 자네를 보고, 2편부터는 내가 괴도 울퉁불퉁의 이름을 빌렸네.'],
+    ['goreuni', '자네가 혼자 힘으로 평균과 가능성, 그리고 1년 동안 배운 수학을 다 쓸 수 있는지 시험해 보고 싶었거든. 내 등딱지처럼 울퉁불퉁했던 문제들을 모두 고르게 풀어냈구먼.'],
+    ['hiro', '역시! 사건 날마다 감기라니 수상하다 했달까?'],
   ];
-  roofScene('E1-vault', `<canvas class="goreuni-cv"></canvas><div class="dlg low hidden" id="rv"></div>`);
+  roofScene('E1-vault', `<canvas class="goreuni-cv"></canvas>`);
   let g = null, i = 0;
-  const box = $('#rv'), next = () => {
-    if (i >= LINES.length) { g?.stop(); return ending(); }
-    const [w, t, c] = LINES[i++]; box.classList.remove('hidden');
-    box.innerHTML = `${SAY(w, t, c || '')}<div class="row"><button class="btn gold" id="nx">${i < LINES.length ? '다음 ▶' : '금고 열기 🔓'}</button></div>`;
-    sfx.page?.(); $('#nx').onclick = next;
+  const next = () => {
+    if (i) return; i = 1;
+    say(LINES.map(([who, text], k) => ({ who, text, sfx: k === 0 ? 'event' : null })), { last: '금고 열기 🔓' }).then(() => { g?.stop(); sfx.unlock?.(); ending(); });
   };
   try {
-    const { createGoreuni } = await import('./roof.js?v=5');
+    const { createGoreuni } = await import('./roof.js?v=6');
     g = createGoreuni($('.goreuni-cv'), { onArrive: () => { sfx.event?.(); setTimeout(next, 900); }, onStep: () => sfx.step?.() });
     g.start(); setTimeout(() => g.walk(), 700);
     setTimeout(() => { if (i === 0) next(); }, 9000);   // 모델이 늦게 뜨는 기기도 이야기는 이어져요
@@ -525,21 +588,14 @@ async function reveal() {
 }
 function ending() {
   sfx.fanfare?.();
-  const LINES = [
-    ['🦉 부엉 교장', '졸업 메달도 찾고, 우리 학교에 정식 탐정도 생겼네요!'],
-    ['🐿️ 도토', '이번엔 제가 범인 아니었죠? 축하하는 뜻으로 꿀땅콩 과자는 모두에게 고르게 나눠 드릴게요!'],
-    ['🐢 고르니 탐정', '자네, 이제 견습 딱지는 떼게. 내년에는 6학년 사건이 기다리고 있네.'],
-    ['🦎 히로', '탐정님, 6학년에도 제가 조수 해도 될까요? …당연하달까?', 'hiro'],
-  ];
-  roofScene('E5-ending', `<div class="dlg low" id="en"></div>`);
-  let i = 0;
-  const next = () => {
-    if (i >= LINES.length) return result();
-    const [w, t, c] = LINES[i++];
-    $('#en').innerHTML = `${SAY(w, t, c || '')}<div class="row"><button class="btn gold" id="nx">${i < LINES.length ? '다음 ▶' : '정식 탐정 배지 받기 🏅'}</button></div>`;
-    sfx.page?.(); $('#nx').onclick = next;
-  };
-  next();
+  roofScene('E5-ending', '');
+  say([
+    { who: 'bueong', text: '졸업 메달도 찾고, 우리 학교에 정식 탐정도 생겼네요!' },
+    { who: 'doto', text: '이번엔 제가 범인 아니었죠? 축하하는 뜻으로 꿀땅콩 과자는 모두에게 고르게 나눠 드릴게요!' },
+    { who: 'goreuni', text: '자네, 이제 견습 딱지는 떼게. 내년에는 6학년 사건이 기다리고 있네.' },
+    { who: 'player', text: '고르니 탐정님, 1년 동안 고마웠어요!' },
+    { who: 'hiro', text: '탐정님, 6학년에도 제가 조수 해도 될까요? …당연하달까?' },
+  ], { last: '정식 탐정 배지 받기 🏅' }).then(result);
 }
 
 // ── 결과 (C8)
@@ -554,7 +610,7 @@ function result() {
     <div class="res-badge">${names[bi]}</div>
     <div class="res-box" style="left:9.4%"><small>기록</small><b>${mmss(t)}</b></div>
     <div class="res-box" style="left:27.3%"><small>힌트</small><b>${S.hints}번</b></div>
-    <div class="res-paper"><p class="rp-title">졸업 시험 통과! · ${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name}</p>
+    <div class="res-paper"><p class="rp-title">졸업 시험 통과! · ${who()} · ${LEVELS[S.level].name}</p>
       <table class="restbl two"><tr><th>방</th><th>단원</th><th>틀림</th><th>방</th><th>단원</th><th>틀림</th></tr>
       ${ROOMS.map((r, i) => { const q = ROOMS2[i], w = x => S.wrong[x.id] || 0; return `<tr><td>${r.icon} ${r.name}</td><td>${r.unit}</td><td class="${w(r) >= 3 ? 'hi' : ''}">${w(r)}</td><td>${q.icon} ${q.name}</td><td>${q.unit}</td><td class="${w(q) >= 3 ? 'hi' : ''}">${w(q)}</td></tr>`; }).join('')}</table>
       <p class="rp-foot">옥상 추리 틀린 횟수 ${S.wrong.roof || 0} · 3번 넘게 틀린 단원은 빨갛게 보여요.</p></div>
