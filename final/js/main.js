@@ -1,5 +1,5 @@
-import { ROOMS } from './rooms.js';
-import { seeded, fr } from './math.js';
+import { ROOMS } from './rooms.js?v=3';
+import { seeded, fr } from './math.js?v=3';
 import { sfx, unlockAudio } from '../../s2/u6/detective/js/audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -126,7 +126,7 @@ async function hall(placeId) {
   $('.hud-nb', app).onclick = notebook;
   try {
     if (!hallW || hallAv !== S.avatar) {
-      const { createHall } = await import('./hall.js');
+      const { createHall } = await import('./hall.js?v=3');
       hallW = createHall(hallCanvas, {
         avatar: S.avatar || 'girl', isDone: id => S.done.includes(id), allDone: () => S.done.length === ROOMS.length,
         onNear: s => { hallNear = s; renderAct(); }, onStep: () => sfx.step?.(), debug: null,
