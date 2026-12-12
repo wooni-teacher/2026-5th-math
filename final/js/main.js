@@ -1,8 +1,8 @@
-import { ROOMS } from './rooms.js?v=9';
-import { ROOMS2 } from './rooms2.js?v=9';
-import { seeded, fr } from './math.js?v=9';
+import { ROOMS } from './rooms.js?v=11';
+import { ROOMS2 } from './rooms2.js?v=11';
+import { seeded, fr } from './math.js?v=11';
 import { sfx, unlockAudio } from '../../s2/u6/detective/js/audio.js';
-import { unlock as unlockSnd, startBgm, stopBgm, fx, openSound } from './snd.js?v=9';
+import { unlock as unlockSnd, startBgm, stopBgm, fx, openSound } from './snd.js?v=11';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#stage');
@@ -191,7 +191,7 @@ async function hall(placeId) {
   const floorDone = () => FLOOR[S.floor || 1].every(r => S.done.includes(r.id));
   try {
     if (!hallW || hallAv !== S.avatar) {
-      const { createHall } = await import('./hall.js?v=9');
+      const { createHall } = await import('./hall.js?v=11');
       hallW = createHall(hallCanvas, {
         avatar: S.avatar || 'girl', floor: f, isDone: id => S.done.includes(id), allDone: () => (S.floor === 2 ? S.done.length === ALL.length : floorDone()),
         onNear: s => { hallNear = s; renderAct(); }, onStep: () => sfx.step?.(), debug: null,
@@ -591,7 +591,7 @@ async function reveal() {
     say(LINES.map(([who, text], k) => ({ who, text, sfx: k === 0 ? 'event' : null })), { last: '금고 열기 🔓' }).then(() => { g?.stop(); fx.vault(); setTimeout(ending, 700); });
   };
   try {
-    const { createGoreuni } = await import('./roof.js?v=9');
+    const { createGoreuni } = await import('./roof.js?v=11');
     g = createGoreuni($('.goreuni-cv'), { onArrive: () => { sfx.event?.(); setTimeout(next, 900); }, onStep: () => sfx.step?.() });
     g.start(); setTimeout(() => g.walk(), 700);
     setTimeout(() => { if (i === 0) next(); }, 9000);   // 모델이 늦게 뜨는 기기도 이야기는 이어져요
