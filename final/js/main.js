@@ -1,5 +1,6 @@
-import { ROOMS } from './rooms.js?v=3';
-import { seeded, fr } from './math.js?v=3';
+import { ROOMS } from './rooms.js?v=4';
+import { ROOMS2 } from './rooms2.js?v=4';
+import { seeded, fr } from './math.js?v=4';
 import { sfx, unlockAudio } from '../../s2/u6/detective/js/audio.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -12,7 +13,10 @@ const LEVELS = [
 const WALLS = ['북쪽 벽', '동쪽 벽', '남쪽 벽', '서쪽 벽'];
 const POS = ['0% 0%', '100% 0%', '0% 100%', '100% 100%'];
 const ic = n => `<img class="ic" src="img/ic/${n}.webp" alt="">`;
-const ITEMS = { paren: ['<b class="paren">( )</b>', '괄호 카드'], ruler: [ic('01-item-ruler'), '자'], ticket: [ic('02-item-group-ticket'), '단체 승차권'], cup: [ic('03-item-measuring-cup'), '계량컵'] };
+const ALL = [...ROOMS, ...ROOMS2];
+const FLOOR = { 1: ROOMS, 2: ROOMS2 };
+const FNAME = { 1: '1층 1학기관', 2: '2층 2학기관' };
+const ITEMS = { paren: ['<b class="paren">( )</b>', '괄호 카드'], ruler: [ic('01-item-ruler'), '자'], ticket: [ic('02-item-group-ticket'), '단체 승차권'], cup: [ic('03-item-measuring-cup'), '계량컵'], mirror: [ic('04-item-hand-mirror'), '손거울'], tape: [ic('05-item-packing-tape'), '포장 테이프'] };
 const today = new Date().toISOString().slice(0, 10);
 
 let S = null, V = {}, room = null, wall = 0;
@@ -29,11 +33,15 @@ addEventListener('resize', fit); fit();
 const key = () => `final-test-${S.num}-${today}-${S.level}`;
 const save = () => { try { localStorage.setItem(key(), JSON.stringify(S)); } catch (e) {} };
 function newState(num, level) {
-  return { num, level, t0: Date.now(), done: [], solved: {}, facts: {}, items: [], flags: {}, opened: {}, hints: 0, hintIdx: {}, wrong: {}, streak: 0, lockUntil: 0, endAt: 0 };
+  return { num, level, t0: Date.now(), done: [], solved: {}, facts: {}, items: [], flags: {}, opened: {}, hints: 0, hintIdx: {}, wrong: {}, streak: 0, lockUntil: 0, endAt: 0, floor: 1 };
 }
 function makeVars() {
   V = {};
-  for (const r of ROOMS) V[r.id] = r.gen(seeded(`${S.num}|${today}|${S.level}|${r.id}`));
+  for (const r of ALL) V[r.id] = r.gen(seeded(`${S.num}|${today}|${S.level}|${r.id}`));
+  // 옥상 금고 번호 = ★ 세 방(계산실 목표 수, 물탱크 수문 번호, 설계실 넓이)의 평균. 수문 번호는 나누어떨어지게 골라요.
+  const R = seeded(`${S.num}|${today}|${S.level}|plate`), T = V['1-1'].T, A = V['1-6'].A;
+  const ok = []; for (let n = 10; n <= 60; n++) if ((T + n + A) % 3 === 0) ok.push(n);
+  V['1-5'].plate = R.pick(ok); V.meta = (T + V['1-5'].plate + A) / 3;
 }
 
 // ── 공통 알림
@@ -54,7 +62,7 @@ function title() {
   app.className = 'scr-cover';
   app.innerHTML = `<img class="cover" src="img/cover.webp" alt="밤의 학교 옥상 금고와 괴도">
     <div class="cover-title"><p class="kicker">탐정 사무소 시리즈 완결편</p><h1>괴도의 졸업 시험</h1></div>
-    <button class="btn gold big start" id="start">START</button><p class="cover-ver">1층 테스트판</p>`;
+    <button class="btn gold big start" id="start">START</button>`;
   $('#start').onclick = () => { unlockAudio(); sfx.whoosh?.(); pickNum(); };
 }
 function pickNum() {
@@ -107,15 +115,15 @@ function intro() {
 }
 
 // ── 1층 복도 (3D)
-const hallCanvas = document.createElement('canvas'); hallCanvas.className = 'hall-cv';
+let hallCanvas = document.createElement('canvas'); hallCanvas.className = 'hall-cv';
 let hallW = null, hallAv = null, hallNear = null;
 const DEBUG = /debug/.test(location.search);
 function hallStop() { if (hallW) hallW.stop(); }
 async function hall(placeId) {
   room = null;
   app.className = 'scr-hall';
-  const all = S.done.length === ROOMS.length;
-  app.innerHTML = `<div class="hall-head"><b>1층 1학기관</b><span>${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name} · 열린 방 ${S.done.length}/6</span></div>
+  const f = S.floor || 1, rs = FLOOR[f], n = rs.filter(r => S.done.includes(r.id)).length;
+  app.innerHTML = `<div class="hall-head f${f}"><b>${FNAME[f]}</b><span>${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name} · 열린 방 ${n}/6 · 전체 ${S.done.length}/12</span></div>
     <button class="hud hud-map" aria-label="지도"><img src="img/ic/18-completed-school-map.webp" alt=""></button>
     <button class="hud hud-nb" aria-label="수첩"><img src="img/ui-note.webp" alt=""></button>
     <div id="joy" class="joy"><div class="joy-knob"></div></div>
@@ -124,40 +132,50 @@ async function hall(placeId) {
   app.prepend(hallCanvas);
   $('.hud-map', app).onclick = mapPop;
   $('.hud-nb', app).onclick = notebook;
+  const floorDone = () => FLOOR[S.floor || 1].every(r => S.done.includes(r.id));
   try {
     if (!hallW || hallAv !== S.avatar) {
-      const { createHall } = await import('./hall.js?v=3');
+      const { createHall } = await import('./hall.js?v=4');
       hallW = createHall(hallCanvas, {
-        avatar: S.avatar || 'girl', isDone: id => S.done.includes(id), allDone: () => S.done.length === ROOMS.length,
+        avatar: S.avatar || 'girl', floor: f, isDone: id => S.done.includes(id), allDone: () => (S.floor === 2 ? S.done.length === ALL.length : floorDone()),
         onNear: s => { hallNear = s; renderAct(); }, onStep: () => sfx.step?.(), debug: null,
       });
       hallAv = S.avatar;
-      if (S.hallPos) hallW.setPos(S.hallPos.x, S.hallPos.z);
-    }
-  } catch (e) { console.warn('3D 복도를 열 수 없어 지도로 보여 줘요', e); return map(); }
+      if (S.hallPos && S.hallPos.f === f && !placeId) hallW.setPos(S.hallPos.x, S.hallPos.z);
+    } else hallW.setFloor(f);
+  } catch (e) { console.warn('3D 복도를 열 수 없어 지도로 보여 줘요', e); noGL = true; return map(); }
   hallW.debugEl = $('.dbg', app);
   if (DEBUG) hallW._dbg = setInterval(() => { const a = hallW._actors.player; const d = $('.dbg', app); if (d) d.textContent = `속도 ${a.speed.toFixed(2)} · 재생 ${a.ts.toFixed(2)} · 걷기 비율 ${(a.speed / a.spec.speed).toFixed(2)} · 머리 뼈 ${a.head ? '찾음' : '없음'}`; }, 200);
   if (placeId) hallW.placeAt(placeId);
   hallW.start(); hallW.refresh(); hallNear = null; renderAct();
   bindHallInput();
 }
+function goFloor(f) {
+  saveHallPos(); S.floor = f; save(); sfx.door?.();
+  hall(f === 2 ? 'down' : 'stairs').then(() => toast(f === 2 ? '🌿 2층 2학기관에 올라왔어요' : '🍂 1층 1학기관으로 내려왔어요'));
+}
 function renderAct() {
   const b = $('#act', app); if (!b) return;
-  const s = hallNear;
+  const s = hallNear, f = S.floor || 1;
   if (!s) { b.className = 'act hidden'; return; }
+  if (s.id === 'down') {
+    b.className = 'act'; b.innerHTML = '1층으로 내려가기 ↓';
+    b.onclick = () => goFloor(1); return;
+  }
   if (s.id === 'stairs') {
-    const all = S.done.length === ROOMS.length;
-    b.className = 'act' + (all ? '' : ' locked');
-    b.innerHTML = all ? '2층으로 올라가기 ↑' : '🔒 1층 여섯 방을 모두 열면 올라갈 수 있어요';
-    b.onclick = () => { if (all) { saveHallPos(); hallStop(); result(); } else sfx.wrong?.(); };
+    const ok = f === 1 ? ROOMS.every(r => S.done.includes(r.id)) : S.done.length === ALL.length;
+    b.className = 'act' + (ok ? '' : ' locked');
+    b.innerHTML = f === 1 ? (ok ? '2층으로 올라가기 ↑' : '🔒 1층 여섯 방을 모두 열면 올라갈 수 있어요')
+      : (ok ? '옥상으로 올라가기 ↑' : `🔒 열두 방을 모두 열면 옥상 문이 열려요 (${S.done.length}/12)`);
+    b.onclick = () => { if (!ok) return sfx.wrong?.(); if (f === 1) goFloor(2); else { saveHallPos(); hallStop(); sfx.door?.(); roof(); } };
     return;
   }
-  const r = ROOMS.find(x => x.id === s.id), d = S.done.includes(r.id);
+  const r = ALL.find(x => x.id === s.id), d = S.done.includes(r.id);
   b.className = 'act';
   b.innerHTML = `${r.icon} ${r.id} ${r.name} ${d ? '· 열림 ✓' : '들어가기'}`;
   b.onclick = () => { saveHallPos(); hallStop(); sfx.door?.(); enter(r); };
 }
-function saveHallPos() { if (hallW) { S.hallPos = hallW.getPos(); save(); } }
+function saveHallPos() { if (hallW) { S.hallPos = { ...hallW.getPos(), f: S.floor || 1 }; save(); } }
 let keysBound = false; const keys = new Set();
 function bindHallInput() {
   const joy = $('#joy', app), knob = joy.querySelector('.joy-knob'); let pid = null;
@@ -184,9 +202,10 @@ function bindHallInput() {
 const MAP_PIN = { '1-1': [25, 21], '1-2': [49, 21], '1-3': [74, 21], '1-4': [23, 64], '1-5': [49, 64], '1-6': [75, 64] };
 function mapPop() {
   sfx.page?.();
+  const f = S.floor || 1, rs = FLOOR[f];
   const p = document.createElement('div'); p.className = 'pop';
-  p.innerHTML = `<div class="pop-card wide map-card"><p class="pop-title">1층 1학기관 지도</p>
-    <div class="map-img"><img src="img/map1.webp" alt="">${ROOMS.map(r => `<span class="pin ${S.done.includes(r.id) ? 'ok' : ''}" style="left:${MAP_PIN[r.id][0]}%;top:${MAP_PIN[r.id][1]}%">${S.done.includes(r.id) ? '✓' : r.id}</span>`).join('')}</div>
+  p.innerHTML = `<div class="pop-card wide map-card"><p class="pop-title">${FNAME[f]} 지도</p>
+    <div class="map-img"><img src="img/map${f}.webp" alt="">${rs.map((r, i) => { const pin = Object.values(MAP_PIN)[i], d = S.done.includes(r.id); return `<span class="pin ${d ? 'ok' : ''}" style="left:${pin[0]}%;top:${pin[1]}%">${d ? '✓' : r.id}</span>`; }).join('')}</div>
     <button class="btn gold" id="ok">닫기</button></div>`;
   app.appendChild(p); $('#ok', p).onclick = () => p.remove();
 }
@@ -195,20 +214,22 @@ function mapPop() {
 function map() {
   room = null;
   app.className = 'scr-map';
-  const all = S.done.length === ROOMS.length;
-  app.innerHTML = `<div class="map-head"><b>1층 1학기관</b><span>${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name} · 열린 방 ${S.done.length}/6 · 🔑 ${S.done.length}</span>
+  const f = S.floor || 1, rs = FLOOR[f], all = rs.every(r => S.done.includes(r.id));
+  app.innerHTML = `<div class="map-head"><b>${FNAME[f]}</b><span>${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name} · 열린 방 ${rs.filter(r => S.done.includes(r.id)).length}/6 · 🔑 ${S.done.length}</span>
       <button class="btn ghost sm" id="nb">📒 수첩</button></div>
-    <div class="map-grid">${ROOMS.map((r, i) => {
+    <div class="map-grid">${rs.map((r, i) => {
       const d = S.done.includes(r.id);
       return `<button class="room-card ${d ? 'done' : ''}" data-i="${i}" style="background-image:url(img/r${r.id}.webp)">
         <span class="rc-tag">${r.id}</span><span class="rc-name">${r.icon} ${r.name}</span><span class="rc-unit">${r.unit}</span>${d ? '<span class="rc-ok">열림 ✓</span>' : ''}</button>`;
     }).join('')}</div>
-    <div class="map-foot">${all ? '<button class="btn gold big" id="fin">2층 계단 문 열기 →</button>' : '<span>여섯 방을 모두 열면 2층 계단 문이 열려요. (2층은 아직 준비 중)</span>'}</div>`;
-  app.querySelectorAll('.room-card').forEach(b => b.onclick = () => { sfx.door?.(); enter(ROOMS[+b.dataset.i]); });
+    <div class="map-foot">${all ? `<button class="btn gold big" id="fin">${f === 1 ? '2층 계단 문 열기 →' : '옥상 문 열기 →'}</button>` : `<span>여섯 방을 모두 열면 ${f === 1 ? '2층 계단' : '옥상'} 문이 열려요.</span>`}${f === 2 ? ' <button class="btn ghost sm" id="dn">1층으로 ↓</button>' : ''}</div>`;
+  app.querySelectorAll('.room-card').forEach(b => b.onclick = () => { sfx.door?.(); enter(rs[+b.dataset.i]); });
   app.querySelector('#nb').onclick = notebook;
-  if (all) app.querySelector('#fin').onclick = result;
+  if (f === 2) app.querySelector('#dn').onclick = () => { S.floor = 1; save(); map(); };
+  if (all) app.querySelector('#fin').onclick = () => { if (f === 1) { S.floor = 2; save(); map(); } else roof(); };
 }
-const back = id => (hallW ? hall(id) : map());
+let noGL = false;
+const back = id => (noGL ? map() : hall(id));
 
 // ── 방
 function enter(r) { room = r; wall = 0; app.className = 'scr-room'; drawRoom(); }
@@ -219,7 +240,7 @@ function drawRoom(dir = 0) {
     <button class="hud hud-nb" aria-label="수첩"><img src="img/ui-note.webp" alt=""></button><button class="hud hud-hint" aria-label="히로 힌트"><img src="img/ui-hiro.webp" alt=""></button>
     <div class="slots">${[0, 1, 2, 3, 4, 5].map(i => { const it = S.items[i]; return `<div class="slot">${it ? `<span title="${ITEMS[it][1]}">${ITEMS[it][0]}</span>` : ''}</div>`; }).join('')}</div>
     <div class="room-head"><button class="btn ghost sm" id="out">← 복도</button><b>${r.id} ${r.name}</b><span>${WALLS[wall]}</span></div>
-    ${S.num === 0 ? `<div class="ans">정답: ${r.answer(v)}</div>` : ''}`;
+    ${S.num === 0 ? `<div class="ans">정답: ${r.answer(v, V)}</div>` : ''}`;
   const w = $('.wall', app);
   for (const sp of spots.filter(s => s.wall === wall)) {
     if (sp.label) {
@@ -227,7 +248,7 @@ function drawRoom(dir = 0) {
     }
     if (sp.sprite) {
       const im = document.createElement('img'); im.className = 'sprite'; im.dataset.name = sp.name; im.src = `img/o-${sp.img}-closed.webp`; place(im, sp.box);
-      if (S.opened[r.id + sp.name]) im.src = `img/o-${sp.openImg || sp.img + '-open'}.webp`;
+      if (S.opened[r.id + sp.name] && !sp.still) im.src = `img/o-${sp.openImg || sp.img + '-open'}.webp`;
       w.appendChild(im);
     }
     if (sp.kind === 'measure') w.appendChild(trapezoid(sp.trap));
@@ -266,24 +287,28 @@ function tapSpot(sp) {
     addFact(r.id, `평면도: 아랫변 ${sp.trap.b}칸 = ${sp.trap.b}m (한 칸 1m)`);
     return popup({ icon: '📏', html: `자로 재 보니 아랫변은 <b class="num">${sp.trap.b}</b>칸이에요.<br><small>평면도 한 칸은 1m예요.</small>` });
   }
+  if (sp.kind === 'tool') {
+    if (S.level > 0 && !S.items.includes(sp.needItem)) return toast(sp.needMsg);
+    addFact(r.id, sp.fact); return popup({ icon: '📏', html: sp.html });
+  }
   if (sp.kind === 'puzzle') return openPuzzle(sp);
   if (sp.need) { const m = sp.need(api0); if (m) return toast(m); }
   // reveal
   S.opened[r.id + sp.name] = true;
   if (sp.flag) S.flags[sp.flag] = true;
   addItem(sp.item); addFact(r.id, sp.fact); save();
-  popup({ img: sp.img, openImg: sp.openImg, html: sp.html, pizza: sp.pizza, title: sp.name });
-  if (sp.sprite) { const im = [...app.querySelectorAll('.sprite')].find(x => x.dataset.name === sp.name); if (im) im.src = `img/o-${sp.openImg || sp.img + '-open'}.webp`; }
+  popup({ img: sp.img, openImg: sp.openImg, html: sp.html, pizza: sp.pizza, title: sp.name, still: sp.still, icon: sp.icon });
+  if (sp.sprite && !sp.still) { const im = [...app.querySelectorAll('.sprite')].find(x => x.dataset.name === sp.name); if (im) im.src = `img/o-${sp.openImg || sp.img + '-open'}.webp`; }
 }
 const api0 = { roomSolved: id => S.done.includes(id) };
 
-function popup({ img, openImg, html, pizza, icon, title: t }) {
+function popup({ img, openImg, html, pizza, icon, title: t, still }) {
   const p = document.createElement('div'); p.className = 'pop';
   p.innerHTML = `<div class="pop-card">${t ? `<p class="pop-title">${t}</p>` : ''}
     ${img ? `<div class="pop-img"><img src="img/o-${img}-closed.webp" alt="">${pizza ? pizzaSvg(...pizza) : ''}</div>` : icon ? `<div class="pop-icon">${icon}</div>` : ''}
     <div class="pop-txt">${html}</div><button class="btn gold" id="ok">확인</button></div>`;
   app.appendChild(p);
-  if (img) setTimeout(() => { $('img', p).src = `img/o-${openImg || img + '-open'}.webp`; p.classList.add('opened'); sfx.event?.(); }, 380);
+  if (img && !still) setTimeout(() => { $('img', p).src = `img/o-${openImg || img + '-open'}.webp`; p.classList.add('opened'); sfx.event?.(); }, 380);
   else sfx.event?.();
   $('#ok', p).onclick = () => p.remove();
 }
@@ -304,13 +329,13 @@ function openPuzzle(sp) {
   if (S.solved[r.id]?.[sp.key]) return toast('이미 풀었어요!');
   const pz = document.createElement('div'); pz.className = 'pz';
   pz.innerHTML = `<div class="pz-bg" style="background-image:url(img/l${r.id}.webp)"></div><div class="pz-ov"></div>
-    <div class="pz-panel"></div><button class="btn ghost sm pz-x">← 돌아가기</button>${S.num === 0 ? `<div class="ans">정답: ${r.answer(v)}</div>` : ''}`;
+    <div class="pz-panel"></div><button class="btn ghost sm pz-x">← 돌아가기</button>${S.num === 0 ? `<div class="ans">정답: ${r.answer(v, V)}</div>` : ''}`;
   app.appendChild(pz);
   const panel = $('.pz-panel', pz), ov = $('.pz-ov', pz);
   const close = () => pz.remove();
   $('.pz-x', pz).onclick = close;
   const P = {
-    V: v, L: S.level, R: seeded(`${S.num}|${r.id}|opts`), el: panel,
+    V: v, L: S.level, R: seeded(`${S.num}|${r.id}|opts`), el: panel, all: V, pop: popup,
     panel(h) { panel.innerHTML = h + '<p class="msg"></p>'; lockCheck(); },
     overlay(cls, box) { const d = document.createElement('div'); d.className = 'ov ' + cls; place(d, box); ov.appendChild(d); return d; },
     has: it => S.items.includes(it), flag: f => !!S.flags[f],
@@ -351,12 +376,15 @@ function finishRoom() {
   const r = room;
   if (!S.done.includes(r.id)) S.done.push(r.id);
   save(); sfx.fanfare?.();
+  const plate = r.id === '1-5' && S.level >= 2;
+  if (plate) addFact('1-5', `수문 안쪽 번호판: ${V['1-5'].plate}번 (옥상 ★ 숫자)`);
   const p = document.createElement('div'); p.className = 'pop';
   p.innerHTML = `<div class="pop-card clue"><p class="pop-title">🔑 ${r.name} 문이 열렸어요!</p>
+    ${plate ? `<div class="plate"><img src="img/o-1-5-sluice-open.webp" alt=""><span>수문 번호판 <b class="num">${V['1-5'].plate}</b></span></div>` : ''}
     <div class="pop-icon">${r.clue.img ? `<img class="clue-img" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon}</div><p class="pop-sub">숨은 단서 · ${r.clue.title}</p>
     <div class="pop-txt">${r.clue.text}</div><button class="btn gold" id="ok">복도로 돌아가기</button></div>`;
   app.appendChild(p);
-  $('#ok', p).onclick = () => back(r.id);
+  $('#ok', p).onclick = () => { back(r.id); if (FLOOR[S.floor || 1].every(x => S.done.includes(x.id))) setTimeout(() => toast(S.floor === 2 ? '🌙 열두 방을 모두 열었어요! 복도 끝 계단으로 옥상에 올라가요.' : '🌿 1층을 모두 열었어요! 복도 끝 계단으로 2층에 올라가요.'), 600); };
 }
 
 // ── 히로 힌트
@@ -377,12 +405,141 @@ function hint() {
 function notebook() {
   sfx.page?.();
   const p = document.createElement('div'); p.className = 'pop';
-  const body = ROOMS.filter(r => S.facts[r.id]?.length || S.done.includes(r.id)).map(r =>
+  const body = ALL.filter(r => S.facts[r.id]?.length || S.done.includes(r.id)).map(r =>
     `<div class="nb-room"><b>${r.id} ${r.name}</b>${(S.facts[r.id] || []).map(f => `<p>· ${f}</p>`).join('')}${S.done.includes(r.id) ? `<p class="nb-clue">${r.clue.img ? `<img class="ic" src="img/ic/${r.clue.img}.webp" alt="">` : r.clue.icon} ${r.clue.title}</p>` : ''}</div>`).join('');
   p.innerHTML = `<div class="pop-card wide"><p class="pop-title">📒 탐정 수첩</p><div class="nb">${body || '<p>아직 적은 단서가 없어요. 방을 둘러보며 물건을 탭해 봐요.</p>'}</div>
     <div class="nb-items">${S.items.map(i => `<span>${ITEMS[i][0]} ${ITEMS[i][1]}</span>`).join('')}</div><button class="btn gold" id="ok">닫기</button></div>`;
   app.appendChild(p);
   $('#ok', p).onclick = () => p.remove();
+}
+
+// ── 옥상 최종 추리
+const SUSPECTS = [
+  { id: 'doto', name: '도토', img: 'E3-1-doto', who: '1편의 진짜 괴도' },
+  { id: 'bueong', name: '부엉 교장', img: 'E3-2-bueong', who: '졸업식을 준비하는 의뢰인' },
+  { id: 'nyang', name: '냥냥 선생님', img: 'E3-3-nyangnyang', who: '졸업 메달을 만든 선생님' },
+  { id: 'guri', name: '구리', img: 'E3-4-guri', who: '경비원' },
+  { id: 'goreuni', name: '고르니 탐정', img: 'E3-5-goreuni', who: '감기로 늘 무전만 하는 탐정' },
+];
+// 고르니 탐정을 가리키는 증거: 짧은 발자국, “자네” 메모, 등딱지 자국·그림자, 레시피 카드, 거울 속 등딱지, 감기약, 무전 기록
+const GOOD = ['1-2', '1-4', '1-5', '2-1', '2-2', '2-3', '2-5', '2-6'];
+const SAY = (who, txt, cls = '') => `<p class="who ${cls}">${who}</p><p>${txt}</p>`;
+function roofScene(bg, inner, cls = '') {
+  room = null; app.className = 'scr-roof ' + cls;
+  app.innerHTML = `<img class="full" src="img/end/${bg}.webp" alt="">${inner}`;
+}
+function roof() {
+  // 옥상 3D 장면을 위해 복도 3D를 잠시 내려놓아요 (태블릿 메모리 아끼기)
+  if (hallW) { hallW.dispose(); hallW = null; hallCanvas = document.createElement('canvas'); hallCanvas.className = 'hall-cv'; }
+  if (!S.roof) { S.roof = { step: 0 }; save(); }
+  sfx.arrive?.();
+  roofScene('E1-vault', `<div class="dlg low">${SAY('📻 고르니 탐정 (무전)', '콜록… 자네, 옥상까지 왔군. 이제 마지막이네. 괴도가 누군지 맞혀 보게.')}
+    ${SAY('🦎 히로', '무전기는 여기 의자 위에 있는데… 목소리는 어디서 나는 걸까요?', 'hiro')}
+    <div class="row"><button class="btn ghost" id="down">← 2층 복도</button><button class="btn gold big" id="go">괴도 지목하기</button></div></div>`);
+  $('#down').onclick = () => { S.floor = 2; save(); back('stairs'); };
+  $('#go').onclick = () => { sfx.page?.(); suspects(); };
+}
+function suspects() {
+  roofScene('E1-vault', `<div class="roof-panel"><p class="pop-title">괴도 울퉁불퉁은 누구일까요?</p>
+    <div class="cards">${SUSPECTS.map(c => `<button class="scard" data-id="${c.id}"><img src="img/end/${c.img}.webp" alt=""><b>${c.name}</b></button>`).join('')}</div>
+    <p class="sub">카드를 탭해서 한 명을 지목해요.</p></div>`, 'dim');
+  app.querySelectorAll('.scard').forEach(b => b.onclick = () => { sfx.tap?.(); evidence(b.dataset.id); });
+}
+function evidence(sid) {
+  const sus = SUSPECTS.find(c => c.id === sid), pick = new Set();
+  roofScene('E1-vault', `<div class="roof-panel"><div class="ev-head"><img src="img/end/${sus.img}.webp" alt=""><div><p class="pop-title">${sus.name}을(를) 지목했어요</p><p class="sub">그렇게 생각한 증거 카드 3장을 골라요.</p></div></div>
+    <div class="evs">${ALL.map(r => `<button class="ev" data-id="${r.id}"><img src="img/ic/${r.clue.img}.webp" alt=""><b>${r.clue.title}</b><small>${r.id} ${r.name}</small></button>`).join('')}</div>
+    <p class="msg"></p><div class="row"><button class="btn ghost" id="re">← 다시 지목</button><button class="btn gold" id="sub" disabled>증거 내기 (0/3)</button></div></div>`, 'dim');
+  const msg = $('.msg', app), sub = $('#sub');
+  app.querySelectorAll('.ev').forEach(b => b.onclick = () => {
+    const id = b.dataset.id; sfx.tap?.();
+    if (pick.has(id)) pick.delete(id); else if (pick.size < 3) pick.add(id);
+    app.querySelectorAll('.ev').forEach(e => e.classList.toggle('on', pick.has(e.dataset.id)));
+    sub.disabled = pick.size !== 3; sub.textContent = `증거 내기 (${pick.size}/3)`;
+  });
+  $('#re').onclick = suspects;
+  sub.onclick = () => {
+    const bad = m => { S.wrong.roof = (S.wrong.roof || 0) + 1; save(); sfx.wrong?.(); msg.className = 'msg no'; msg.innerHTML = m; };
+    if (sid === 'doto') return bad('도토 씨는 이번엔 운동장 청소 봉사를 했다고 매점 장부에 적혀 있어요. 1편의 범인이라고 이번에도 범인일까요?');
+    if (sid === 'guri') return bad('구리 아저씨도 도토 씨와 함께 봉사 중이었어요.');
+    if (sid !== 'goreuni') return bad('쪽지 말투를 다시 읽어 봐요. ‘자네’라고 부르는 사람은 누구였죠?');
+    if (![...pick].every(id => GOOD.includes(id))) return bad('말투, 등딱지, 감기약처럼 고르니 탐정만 가리키는 증거를 골라 봐요.');
+    sfx.unlock?.(); S.roof.accused = true; save();
+    S.level >= 2 ? metaVault() : reveal();
+  };
+}
+// 명탐정: 완성된 지도 + 거꾸로 쓴 쪽지 + 금고 다이얼
+function metaVault() {
+  const note = '별이 붙은 세 방에서 얻은 수의 평균이 금고 번호일세.';
+  let seen = false, d = [0, 0];
+  roofScene('E2-mirror-note', `<div class="mnote"><p class="rev">${note}</p></div>
+    <div class="mglass ${S.items.includes('mirror') ? '' : 'hide'}"><p>${note}</p></div>
+    <div class="roof-side"><p class="pop-title">금고에 쪽지가 붙어 있어요</p>
+      <p class="sub">글씨가 거꾸로 쓰여 있어요.</p>
+      <button class="btn" id="mir">${ic('04-item-hand-mirror')} 손거울로 비추기</button>
+      <button class="btn" id="mp">${ic('18-completed-school-map')} 완성된 학교 지도</button>
+      <div class="vdial">${d.map((x, i) => `<div class="dg"><button data-i="${i}" data-s="1">▲</button><b id="d${i}">0</b><button data-i="${i}" data-s="-1">▼</button></div>`).join('')}</div>
+      <button class="btn gold" id="open">금고 다이얼 돌리기</button><p class="msg"></p></div>`);
+  $('#mir').onclick = () => {
+    if (!S.items.includes('mirror')) { sfx.wrong?.(); return toast('거꾸로 쓴 글씨는 거울에 비춰야 읽혀요. 2층 거울방 화장대를 다시 살펴볼까요?'); }
+    seen = true; sfx.event?.(); app.classList.add('mirror-on'); addFact('roof', `금고 쪽지: ${note}`);
+  };
+  $('#mp').onclick = () => {
+    sfx.page?.();
+    const STAR = { '1-1': 1, '1-5': 1, '1-6': 1 };
+    const p = document.createElement('div'); p.className = 'pop';
+    p.innerHTML = `<div class="pop-card wide map-card"><p class="pop-title">열쇠 조각 열두 개를 맞춘 지도</p>
+      <div class="map-img"><img src="img/map1.webp" alt="">${ROOMS.map((r, i) => { const pin = Object.values(MAP_PIN)[i]; return STAR[r.id] ? `<span class="pin star" style="left:${pin[0]}%;top:${pin[1]}%">★</span>` : ''; }).join('')}</div>
+      <p class="sub">★ 계산실 · 물탱크 · 설계실</p><button class="btn gold" id="ok">닫기</button></div>`;
+    app.appendChild(p); $('#ok', p).onclick = () => p.remove();
+  };
+  app.querySelectorAll('.vdial button').forEach(b => b.onclick = () => { const i = +b.dataset.i; d[i] = (d[i] + +b.dataset.s + 10) % 10; $('#d' + i).textContent = d[i]; sfx.tap?.(); });
+  $('#open').onclick = () => {
+    const m = $('.msg', app);
+    if (d[0] * 10 + d[1] === V.meta) { sfx.unlock?.(); return reveal(); }
+    S.wrong.roof = (S.wrong.roof || 0) + 1; save(); sfx.wrong?.();
+    m.className = 'msg no'; m.innerHTML = seen ? '금고가 꿈쩍도 안 해요. ★ 방에서 얻은 세 수를 수첩에서 찾아봐요.' : '쪽지에 금고 번호의 단서가 있을 것 같아요.';
+  };
+}
+// 반전: 고르니 탐정 GLB가 금고 뒤에서 걸어 나와요
+async function reveal() {
+  const LINES = [
+    ['🐢 고르니 탐정', '허허, 들켰군. 감기는 핑계였네. 1편의 진짜 괴도는 도토였지. 그 사건을 혼자 해결하는 자네를 보고, 2편부터는 내가 괴도 울퉁불퉁의 이름을 빌렸네.'],
+    ['🐢 고르니 탐정', '자네가 혼자 힘으로 평균과 가능성, 그리고 1년 동안 배운 수학을 다 쓸 수 있는지 시험해 보고 싶었거든. 내 등딱지처럼 울퉁불퉁했던 문제들을 모두 고르게 풀어냈구먼.'],
+    ['🦎 히로', '역시! 사건 날마다 감기라니 수상하다 했달까?', 'hiro'],
+  ];
+  roofScene('E1-vault', `<canvas class="goreuni-cv"></canvas><div class="dlg low hidden" id="rv"></div>`);
+  let g = null, i = 0;
+  const box = $('#rv'), next = () => {
+    if (i >= LINES.length) { g?.stop(); return ending(); }
+    const [w, t, c] = LINES[i++]; box.classList.remove('hidden');
+    box.innerHTML = `${SAY(w, t, c || '')}<div class="row"><button class="btn gold" id="nx">${i < LINES.length ? '다음 ▶' : '금고 열기 🔓'}</button></div>`;
+    sfx.page?.(); $('#nx').onclick = next;
+  };
+  try {
+    const { createGoreuni } = await import('./roof.js?v=4');
+    g = createGoreuni($('.goreuni-cv'), { onArrive: () => { sfx.event?.(); setTimeout(next, 900); }, onStep: () => sfx.step?.() });
+    g.start(); setTimeout(() => g.walk(), 700);
+    setTimeout(() => { if (i === 0) next(); }, 9000);   // 모델이 늦게 뜨는 기기도 이야기는 이어져요
+  } catch (e) { console.warn(e); app.querySelector('.full').src = 'img/end/E4-reveal.webp'; next(); }
+}
+function ending() {
+  sfx.fanfare?.();
+  const LINES = [
+    ['🦉 부엉 교장', '졸업 메달도 찾고, 우리 학교에 정식 탐정도 생겼네요!'],
+    ['🐿️ 도토', '이번엔 제가 범인 아니었죠? 축하하는 뜻으로 꿀땅콩 과자는 모두에게 고르게 나눠 드릴게요!'],
+    ['🐢 고르니 탐정', '자네, 이제 견습 딱지는 떼게. 내년에는 6학년 사건이 기다리고 있네.'],
+    ['🦎 히로', '탐정님, 6학년에도 제가 조수 해도 될까요? …당연하달까?', 'hiro'],
+  ];
+  roofScene('E5-ending', `<div class="dlg low" id="en"></div>`);
+  let i = 0;
+  const next = () => {
+    if (i >= LINES.length) return result();
+    const [w, t, c] = LINES[i++];
+    $('#en').innerHTML = `${SAY(w, t, c || '')}<div class="row"><button class="btn gold" id="nx">${i < LINES.length ? '다음 ▶' : '정식 탐정 배지 받기 🏅'}</button></div>`;
+    sfx.page?.(); $('#nx').onclick = next;
+  };
+  next();
 }
 
 // ── 결과 (C8)
@@ -397,13 +554,13 @@ function result() {
     <div class="res-badge">${names[bi]}</div>
     <div class="res-box" style="left:9.4%"><small>기록</small><b>${mmss(t)}</b></div>
     <div class="res-box" style="left:27.3%"><small>힌트</small><b>${S.hints}번</b></div>
-    <div class="res-paper"><p class="rp-title">1층 1학기관 통과! · ${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name}</p>
-      <table class="restbl"><tr><th>방</th><th>단원</th><th>틀린 횟수</th></tr>
-      ${ROOMS.map(r => `<tr><td>${r.icon} ${r.name}</td><td>${r.unit}</td><td>${S.wrong[r.id] || 0}</td></tr>`).join('')}</table>
-      <p class="rp-foot">2층 2학기관은 다음 테스트판에서 이어져요.</p></div>
+    <div class="res-paper"><p class="rp-title">졸업 시험 통과! · ${S.num ? S.num + '번' : '선생님'} · ${LEVELS[S.level].name}</p>
+      <table class="restbl two"><tr><th>방</th><th>단원</th><th>틀림</th><th>방</th><th>단원</th><th>틀림</th></tr>
+      ${ROOMS.map((r, i) => { const q = ROOMS2[i], w = x => S.wrong[x.id] || 0; return `<tr><td>${r.icon} ${r.name}</td><td>${r.unit}</td><td class="${w(r) >= 3 ? 'hi' : ''}">${w(r)}</td><td>${q.icon} ${q.name}</td><td>${q.unit}</td><td class="${w(q) >= 3 ? 'hi' : ''}">${w(q)}</td></tr>`; }).join('')}</table>
+      <p class="rp-foot">옥상 추리 틀린 횟수 ${S.wrong.roof || 0} · 3번 넘게 틀린 단원은 빨갛게 보여요.</p></div>
     <button class="btn gold res-again" id="again">처음으로</button>`;
   $('#again').onclick = title;
 }
 
 title();
-window.__final = { get S() { return S; }, get V() { return V; }, map, hall, result, enter: i => enter(ROOMS[i]), ROOMS, get hallW() { return hallW; } };
+window.__final = { get S() { return S; }, get V() { return V; }, map, hall, result, roof: () => roof(), goFloor, enter: i => enter(ALL[i]), ROOMS: ALL, get hallW() { return hallW; } };

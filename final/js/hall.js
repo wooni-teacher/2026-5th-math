@@ -13,16 +13,23 @@ const DEG = Math.PI / 180;
 const MAX_TURN = 540 * DEG;           // 초당 최대 회전
 const BOUND = { x: 2.15, zMin: -22.4, zMax: 1.6 };
 
-// 문 자리: 왼쪽 벽(x−) 계산실·시계탑·기차역, 오른쪽 벽(x+) 피자 가게·물탱크·설계실
-export const HALL1 = [
-  { id: '1-1', side: -1, z: -3,  sign: 'H1-1-sign' },
-  { id: '1-2', side: -1, z: -10, sign: 'H1-2-sign' },
-  { id: '1-3', side: -1, z: -17, sign: 'H1-3-sign' },
-  { id: '1-4', side: 1,  z: -3,  sign: 'H1-4-sign' },
-  { id: '1-5', side: 1,  z: -10, sign: 'H1-5-sign' },
-  { id: '1-6', side: 1,  z: -17, sign: 'H1-6-sign' },
+// 문 자리: 왼쪽 벽(x−) 1·2·3번 방, 오른쪽 벽(x+) 4·5·6번 방. 'down'은 복도 시작의 내려가는 계단
+const mk = f => [
+  { id: `${f}-1`, side: -1, z: -3,  sign: `H${f}-1-sign` },
+  { id: `${f}-2`, side: -1, z: -10, sign: `H${f}-2-sign` },
+  { id: `${f}-3`, side: -1, z: -17, sign: `H${f}-3-sign` },
+  { id: `${f}-4`, side: 1,  z: -3,  sign: `H${f}-4-sign` },
+  { id: `${f}-5`, side: 1,  z: -10, sign: `H${f}-5-sign` },
+  { id: `${f}-6`, side: 1,  z: -17, sign: `H${f}-6-sign` },
   { id: 'stairs', side: 0, z: -22.6 },
 ];
+export const HALL1 = mk(1);
+export const HALL2 = [...mk(2), { id: 'down', side: 0, z: 1.4 }];
+// 층마다 색: 1층 주황과 나무색, 2층 하늘색과 민트
+const THEME = {
+  1: { bg: 0xf3c99a, wall: 0xfbecd6, trim: 0xe2793f, trimDk: 0xc75f2c, ceil: 0xfdf3e4, shade: 0xd9a441, hemi: [0xfff1dc, 0xc98552], light: 0xffcf88, step: [0xf6dfbf, 0xefd2aa], up: '2층 ↑' },
+  2: { bg: 0xbfe3ec, wall: 0xeef8f4, trim: 0x7cc7b8, trimDk: 0x4f9fa0, ceil: 0xf6fbf9, shade: 0x9fd3e6, hemi: [0xf2fbff, 0x7fb5b8], light: 0xfff0d0, step: [0xe3f3ee, 0xcfe9e2], up: '옥상 ↑' },
+};
 
 const lam = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
 const shortest = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -154,90 +161,94 @@ function animateActor(A, dt, lookAt) {
 }
 
 // ───────────────────────── 복도
-export function createHall(canvas, { avatar = 'girl', spots = HALL1, isDone = () => false, allDone = () => false, onNear = () => {}, onStep = () => {}, debug = null } = {}) {
+export function createHall(canvas, { avatar = 'girl', floor: startFloor = 1, isDone = () => false, allDone = () => false, onNear = () => {}, onStep = () => {}, debug = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xf3c99a);
-  scene.fog = new THREE.Fog(0xf3c99a, 16, 34);
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 60);
   const tl = new THREE.TextureLoader();
   const tex = (n, srgb = true) => { const t = tl.load(`img/h/${n}.webp`); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   const sprite = (n, w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tex(n), transparent: true, alphaTest: 0.05 }));
-
-  scene.add(new THREE.HemisphereLight(0xfff1dc, 0xc98552, 1.25));
-  const sun = new THREE.DirectionalLight(0xffe0aa, 0.9); sun.position.set(-6, 9, 4); scene.add(sun);
-
   const L = 27, W = 6, H = 3.6, Z0 = 2.4, ZEND = -24;
   const zc = (Z0 + ZEND) / 2;
-  // 바닥: 판자가 복도 길이 방향으로 이어지게
-  const ft = tex('H1-floor'); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(L / 3.2, W / 3.2); ft.rotation = Math.PI / 2; ft.center.set(0.5, 0.5);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L), lam(0xffffff, { map: ft }));
-  floor.rotation.x = -Math.PI / 2; floor.position.z = zc; scene.add(floor);
-  // 벽·천장
-  const wallM = lam(0xfbecd6), orange = lam(0xe2793f), orangeDk = lam(0xc75f2c);
-  for (const s of [-1, 1]) {
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(L, H), wallM); w.position.set(s * W / 2, H / 2, zc); w.rotation.y = -s * Math.PI / 2; scene.add(w);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, L), orangeDk); base.position.set(s * (W / 2 - 0.03), 0.12, zc); scene.add(base);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, L), orange); top.position.set(s * (W / 2 - 0.11), H - 0.12, zc); scene.add(top);
-  }
-  const end = new THREE.Mesh(new THREE.PlaneGeometry(W, H), wallM); end.position.set(0, H / 2, ZEND); scene.add(end);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, L), lam(0xfdf3e4)); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, zc); scene.add(ceil);
-  // 기둥과 천장 들보 (문 사이마다)
-  for (const z of [0.6, -6.5, -13.5, -20.5]) {
+  const signTex = (txt, bg) => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const g = cv.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, 256, 96); g.fillStyle = '#fff8ec'; g.font = '44px Jua, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 128, 50);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+  let env = null, floor = null, stairLock = null, doors = {}, F = 1, spots = HALL1;
+  const checkTex = badgeTexture();
+  function build(f) {
+    if (env) { scene.remove(env); env.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose?.(); o.material.dispose(); } }); }
+    F = f; spots = f === 2 ? HALL2 : HALL1; const T = THEME[f];
+    env = new THREE.Group(); scene.add(env); const add = o => (env.add(o), o);
+    scene.background = new THREE.Color(T.bg); scene.fog = new THREE.Fog(T.bg, 16, 34);
+    add(new THREE.HemisphereLight(T.hemi[0], T.hemi[1], 1.25));
+    const sun = add(new THREE.DirectionalLight(0xffe0aa, 0.9)); sun.position.set(-6, 9, 4);
+    const ft = tex(`H${f}-floor`); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(L / 3.2, W / 3.2); ft.rotation = Math.PI / 2; ft.center.set(0.5, 0.5);
+    floor = add(new THREE.Mesh(new THREE.PlaneGeometry(W, L), lam(0xffffff, { map: ft })));
+    floor.rotation.x = -Math.PI / 2; floor.position.z = zc;
+    const wallM = lam(T.wall), orange = lam(T.trim), orangeDk = lam(T.trimDk);
     for (const s of [-1, 1]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.34, H, 0.5), orange); p.position.set(s * (W / 2 - 0.17), H / 2, z); scene.add(p);
-      const pb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.56), orangeDk); pb.position.set(s * (W / 2 - 0.2), 0.25, z); scene.add(pb);
+      const w = add(new THREE.Mesh(new THREE.PlaneGeometry(L, H), wallM)); w.position.set(s * W / 2, H / 2, zc); w.rotation.y = -s * Math.PI / 2;
+      const base = add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, L), orangeDk)); base.position.set(s * (W / 2 - 0.03), 0.12, zc);
+      const top = add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, L), orange)); top.position.set(s * (W / 2 - 0.11), H - 0.12, zc);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(W, 0.28, 0.32), orange); beam.position.set(0, H - 0.14, z); scene.add(beam);
+    const end = add(new THREE.Mesh(new THREE.PlaneGeometry(W, H), wallM)); end.position.set(0, H / 2, ZEND);
+    const back = add(new THREE.Mesh(new THREE.PlaneGeometry(W, H), wallM)); back.position.set(0, H / 2, Z0); back.rotation.y = Math.PI;
+    const ceil = add(new THREE.Mesh(new THREE.PlaneGeometry(W, L), lam(T.ceil))); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, zc);
+    for (const z of [0.6, -6.5, -13.5, -20.5]) {
+      for (const s of [-1, 1]) {
+        const p = add(new THREE.Mesh(new THREE.BoxGeometry(0.34, H, 0.5), orange)); p.position.set(s * (W / 2 - 0.17), H / 2, z);
+        const pb = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.56), orangeDk)); pb.position.set(s * (W / 2 - 0.2), 0.25, z);
+      }
+      const beam = add(new THREE.Mesh(new THREE.BoxGeometry(W, 0.28, 0.32), orange)); beam.position.set(0, H - 0.14, z);
+    }
+    for (const z of [-3, -10, -17]) {
+      const shade = add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 0.3, 16, 1, true), lam(T.shade, { side: THREE.DoubleSide }))); shade.position.set(0, H - 0.42, z);
+      const bulb = add(new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff1c4 }))); bulb.position.set(0, H - 0.55, z);
+      const rod = add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), lam(T.trimDk))); rod.position.set(0, H - 0.15, z);
+      const pl = add(new THREE.PointLight(T.light, 9, 9, 1.6)); pl.position.set(0, H - 0.8, z);
+    }
+    for (const z of [-6.5, -13.5, -20.5]) for (const s of [-1, 1]) {
+      const lp = add(sprite('H-lamp', 0.36, 0.72)); lp.position.set(s * (W / 2 - 0.36), 2.15, z + 0.55); lp.rotation.y = -s * Math.PI / 2;
+      lp.material.emissive = new THREE.Color(0x3a2a10);
+    }
+    const win = add(new THREE.Mesh(new THREE.PlaneGeometry(3.4, f === 2 ? 2.62 : 2.67), new THREE.MeshBasicMaterial({ map: tex(`H${f}-window`), transparent: true, alphaTest: 0.05 })));
+    win.position.set(0.4, 1.75, ZEND + 0.02);
+    const sunM = new THREE.MeshBasicMaterial({ map: sunTexture(), transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (const [x, z, s] of [[-1.3, -1.2, 1.8], [-1.1, -8.3, 1.6], [-1.2, -15.2, 1.6]]) {
+      const p = add(new THREE.Mesh(new THREE.PlaneGeometry(s * 1.2, s), sunM)); p.rotation.x = -Math.PI / 2; p.rotation.z = 0.35; p.position.set(x, 0.015, z);
+    }
+    // 올라가는 계단 (복도 끝 왼쪽)
+    const stairs = add(new THREE.Group());
+    for (let i = 0; i < 9; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.22 * (i + 1), 0.42), lam(T.step[i % 2])); st.position.set(0, 0.11 * (i + 1), -i * 0.42); stairs.add(st); }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 4.2), lam(T.shade)); rail.position.set(0.6, 2.4, -1.7); rail.rotation.x = 0.46; stairs.add(rail);
+    stairs.position.set(-2.3, 0, -20.4);
+    stairLock = add(new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.42), new THREE.MeshBasicMaterial({ map: signTex(T.up, f === 2 ? '#2f6f78' : '#5a3a24'), side: THREE.DoubleSide })));
+    stairLock.position.set(-1.68, 1.9, -19.9); stairLock.rotation.y = 0.25;
+    // 2층: 복도 시작 왼쪽 벽에 내려가는 계단 표지
+    if (f === 2) {
+      const dn = add(new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.42), new THREE.MeshBasicMaterial({ map: signTex('1층 ↓', '#2f6f78'), side: THREE.DoubleSide })));
+      dn.position.set(-W / 2 + 0.02, 1.9, 1.4); dn.rotation.y = Math.PI / 2;
+      const hole = add(new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), lam(0x9fc9c2))); hole.rotation.x = -Math.PI / 2; hole.position.set(-2.35, 0.01, 1.4);
+      for (let i = 0; i < 3; i++) { const st = add(new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.18), lam(i % 2 ? 0x7fb3ab : 0x6aa39b))); st.rotation.x = -Math.PI / 2; st.position.set(-2.35, 0.012, 1.15 + i * 0.22); }
+    }
+    doors = {};
+    for (const s of spots) {
+      if (!s.sign) continue;
+      const g = new THREE.Group();
+      const door = sprite(`H${f}-door`, 1.62, f === 2 ? 2.78 : 2.87); door.position.set(0, door.geometry.parameters.height / 2, 0.02); g.add(door);
+      const sign = sprite(s.sign, 1.5, 0.975); sign.position.set(0, 3.0 - 0.02, 0.03); sign.scale.setScalar(0.92); g.add(sign);
+      const check = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), new THREE.MeshBasicMaterial({ map: checkTex, transparent: true }));
+      check.position.set(0.66, 3.32, 0.06); check.visible = false; g.add(check);
+      g.position.set(s.side * (W / 2 - 0.01), 0, s.z); g.rotation.y = -s.side * Math.PI / 2;
+      add(g);
+      doors[s.id] = { door, sign, check };
+    }
   }
-  // 천장 조명 (갓 + 점광원)
-  for (const z of [-3, -10, -17]) {
-    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 0.3, 16, 1, true), lam(0xd9a441, { side: THREE.DoubleSide }));
-    shade.position.set(0, H - 0.42, z); scene.add(shade);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff1c4 })); bulb.position.set(0, H - 0.55, z); scene.add(bulb);
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), lam(0xb8862d)); rod.position.set(0, H - 0.15, z); scene.add(rod);
-    const pl = new THREE.PointLight(0xffcf88, 9, 9, 1.6); pl.position.set(0, H - 0.8, z); scene.add(pl);
-  }
-  // 벽 등 (기둥 옆)
-  for (const z of [-6.5, -13.5, -20.5]) for (const s of [-1, 1]) {
-    const lp = sprite('H-lamp', 0.36, 0.72); lp.position.set(s * (W / 2 - 0.36), 2.15, z + 0.55); lp.rotation.y = -s * Math.PI / 2; scene.add(lp);
-    lp.material.emissive = new THREE.Color(0x3a2a10);
-  }
-  // 복도 끝 창문과 햇빛
-  const win = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.67), new THREE.MeshBasicMaterial({ map: tex('H1-window'), transparent: true, alphaTest: 0.05 }));
-  win.position.set(0.4, 1.75, ZEND + 0.02); scene.add(win);
-  const sunM = new THREE.MeshBasicMaterial({ map: sunTexture(), transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending });
-  for (const [x, z, s] of [[-1.3, -1.2, 1.8], [-1.1, -8.3, 1.6], [-1.2, -15.2, 1.6]]) {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(s * 1.2, s), sunM); p.rotation.x = -Math.PI / 2; p.rotation.z = 0.35; p.position.set(x, 0.015, z); scene.add(p);
-  }
-  // 2층 계단 (복도 끝 왼쪽)
-  const stairs = new THREE.Group();
-  for (let i = 0; i < 9; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.22 * (i + 1), 0.42), lam(i % 2 ? 0xf6dfbf : 0xefd2aa)); st.position.set(0, 0.11 * (i + 1), -i * 0.42); stairs.add(st); }
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 4.2), lam(0xd9a441)); rail.position.set(0.6, 2.4, -1.7); rail.rotation.x = 0.46; stairs.add(rail);
-  stairs.position.set(-2.3, 0, -20.4); stairs.rotation.y = 0; scene.add(stairs);
-  const stairLock = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.42), new THREE.MeshBasicMaterial({ map: (() => {
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const g = cv.getContext('2d');
-    g.fillStyle = '#5a3a24'; g.fillRect(0, 0, 256, 96); g.fillStyle = '#fff3dc'; g.font = '44px Jua, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('2층 ↑', 128, 50);
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })(), side: THREE.DoubleSide }));
-  stairLock.position.set(-1.68, 1.9, -19.9); stairLock.rotation.y = 0.25; scene.add(stairLock);
-
-  // 문·간판
-  const doors = {}, checkTex = badgeTexture();
-  for (const s of spots) {
-    if (!s.sign) continue;
-    const g = new THREE.Group();
-    const door = sprite('H1-door', 1.62, 2.87); door.position.set(0, 1.435, 0.02); g.add(door);
-    const sign = sprite(s.sign, 1.5, 0.975); sign.position.set(0, 3.0 - 0.02, 0.03); sign.scale.setScalar(0.92); g.add(sign);
-    const check = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), new THREE.MeshBasicMaterial({ map: checkTex, transparent: true }));
-    check.position.set(0.66, 3.32, 0.06); check.visible = false; g.add(check);
-    g.position.set(s.side * (W / 2 - 0.01), 0, s.z); g.rotation.y = -s.side * Math.PI / 2;
-    scene.add(g);
-    doors[s.id] = { door, sign, check };
-  }
-  const spotPos = s => s.id === 'stairs' ? new THREE.Vector3(-1.5, 0, -19.6) : new THREE.Vector3(s.side * 1.75, 0, s.z);
-  const lookPos = s => s.id === 'stairs' ? { x: -2.3, y: 1.4, z: -20.5 } : { x: s.side * W / 2, y: 2.4, z: s.z };
+  build(startFloor);
+  const spotPos = s => s.id === 'down' ? new THREE.Vector3(-1.6, 0, 1.3) : s.id === 'stairs' ? new THREE.Vector3(-1.5, 0, -19.6) : new THREE.Vector3(s.side * 1.75, 0, s.z);
+  const lookPos = s => s.id === 'down' ? { x: -3, y: 1.6, z: 1.4 } : s.id === 'stairs' ? { x: -2.3, y: 1.4, z: -20.5 } : { x: s.side * W / 2, y: 2.4, z: s.z };
 
   // 캐릭터
   const shTex = shadowTexture();
@@ -315,12 +326,15 @@ export function createHall(canvas, { avatar = 'girl', spots = HALL1, isDone = ()
   return {
     start() { if (running) return; running = true; last = 0; resize(); refresh(); raf = requestAnimationFrame(tick); },
     stop() { running = false; cancelAnimationFrame(raf); input.x = input.z = 0; target = null; },
+    dispose() { this.stop(); removeEventListener('resize', resize); renderer.dispose(); renderer.forceContextLoss(); },
     resize, refresh, tap: tapAt,
+    get floor() { return F; },
+    setFloor(f) { if (f !== F) build(f); refresh(); },
     setInput(x, z) { input.x = x; input.z = z; },
     placeAt(id) {
       const s = spots.find(q => q.id === id); if (!s) return;
-      const p = spotPos(s); player.root.position.set(p.x * 0.6, 0, p.z + 0.4); player.heading = s.side ? -s.side * Math.PI / 2 : Math.PI; player.speed = 0;
-      hiro.root.position.set(p.x * 0.6 - 0.4, 0, p.z + 1.4); focus.set(player.root.position.x, 0, player.root.position.z); target = null; marker.visible = false;
+      const p = spotPos(s); player.root.position.set(p.x * 0.6, 0, s.id === 'down' ? 0.6 : p.z + 0.4); player.heading = s.side ? -s.side * Math.PI / 2 : Math.PI; player.speed = 0;
+      hiro.root.position.set(p.x * 0.6 - 0.4, 0, Math.min(1.6, p.z + 1.4)); focus.set(player.root.position.x, 0, player.root.position.z); target = null; marker.visible = false;
     },
     getPos() { return { x: player.root.position.x, z: player.root.position.z }; },
     setPos(x, z) { player.root.position.set(x, 0, z); hiro.root.position.set(x + 0.6, 0, z + 1.1); focus.set(x, 0, z); },

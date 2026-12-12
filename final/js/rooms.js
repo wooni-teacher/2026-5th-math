@@ -1,6 +1,6 @@
 // 1층 1학기관 여섯 방: 숫자 만들기, 벽의 물건, 퍼즐
 // box = [왼쪽%, 위%, 너비%, 높이%] (벽 한 면 기준)
-import { Frac, fr, frF, gcd, lcm } from './math.js?v=3';
+import { Frac, fr, frF, gcd, lcm } from './math.js?v=4';
 
 const N = 0, E = 1, S = 2, W = 3;
 const big = s => `<b class="num">${s}</b>`;
