@@ -74,7 +74,7 @@ function makeActor(kind, scene, shadowTex) {
     if (ci) { A.aIdle = mixer.clipAction(ci); A.aIdle.play(); }
     if (cw) { A.aWalk = mixer.clipAction(cw); A.aWalk.play(); A.aWalk.setEffectiveWeight(0); A.walkDur = cw.duration || 1; }
     model.traverse(o => {
-      if (!o.isBone) return;
+      if (!o.isBone && !/pivot/i.test(o.name)) return;
       const n = o.name.toLowerCase();
       if (!A.head && /head/.test(n) && !/end|top|nub/.test(n)) A.head = o;
       if (!A.tail && /tail/.test(n)) A.tail = o;
