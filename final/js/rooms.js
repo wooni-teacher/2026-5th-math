@@ -1,6 +1,6 @@
 // 1층 1학기관 여섯 방: 숫자 만들기, 벽의 물건, 퍼즐
 // box = [왼쪽%, 위%, 너비%, 높이%] (벽 한 면 기준)
-import { Frac, fr, frF, gcd, lcm } from './math.js?v=6';
+import { Frac, fr, frF, gcd, lcm } from './math.js?v=9';
 
 const N = 0, E = 1, S = 2, W = 3;
 const big = s => `<b class="num">${s}</b>`;
@@ -277,7 +277,7 @@ export const ROOMS = [
     answer: V => `목표 ${V.tn}/${V.td}L, 뺄셈 ${V.m - 1}과 ${V.n + V.x - V.y}/${V.n}`,
     spots: (V, L) => [
       { wall: N, box: [32, 4, 42, 88], kind: 'puzzle', key: 'main', name: '물탱크',
-        label: { box: [33, 66, 17, 13], cls: 'tag', html: `목표 ${fr(V.tn, V.td)} L` } },
+        label: { box: [35, 27, 24, 22], cls: 'float', html: `${fr(V.tn, V.td)}<span class="u">L</span>` } },
       { wall: E, box: [26, 29, 56, 44], kind: 'reveal', name: '선반 가림판', img: 'shelf-cover', sprite: true, openImg: 'shelf-cover-up',
         fact: `물통: ${V.jugs.slice(0, L >= 2 ? 4 : 3).map(d => `${d}분의 1L`).join(', ')}`,
         html: `가림판 뒤에 물통이 있어요. 눈금을 읽어 보니<br>${V.jugs.slice(0, L >= 2 ? 4 : 3).map(d => fr(1, d) + 'L').join(' &nbsp; ')}`, flag: 'jugs' },
